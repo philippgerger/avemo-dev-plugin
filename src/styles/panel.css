@@ -1,0 +1,654 @@
+/* ============================================================================
+   Avemo Dev — panel + overlay stylesheet (injected into the Shadow DOM)
+   Adapted from avemo-crm's OKLCH token system. Tokens live on :host; components
+   reference semantic aliases only. Dark-first, with a .avemo-theme-light override.
+   ============================================================================ */
+
+:host {
+  /* ── Layer 1 · Seeds ── */
+  --mono-hue: 0;
+  --mono-chroma: 0;
+  --mono-l-min: 0;
+  --mono-l-max: 100;
+  --accent-hue: 0;
+  --accent-chroma: 0;
+  --danger-hue: 27;
+  --danger-chroma: 0.2;
+
+  /* ── Layer 2 · Mono ramp (0 = black → 39 = white) ── */
+  --mono-0: oklch(calc((var(--mono-l-min) + 0 / 39 * (var(--mono-l-max) - var(--mono-l-min))) * 1%) var(--mono-chroma) var(--mono-hue));
+  --mono-3: oklch(calc((var(--mono-l-min) + 3 / 39 * (var(--mono-l-max) - var(--mono-l-min))) * 1%) var(--mono-chroma) var(--mono-hue));
+  --mono-5: oklch(calc((var(--mono-l-min) + 5 / 39 * (var(--mono-l-max) - var(--mono-l-min))) * 1%) var(--mono-chroma) var(--mono-hue));
+  --mono-6: oklch(calc((var(--mono-l-min) + 6 / 39 * (var(--mono-l-max) - var(--mono-l-min))) * 1%) var(--mono-chroma) var(--mono-hue));
+  --mono-7: oklch(calc((var(--mono-l-min) + 7 / 39 * (var(--mono-l-max) - var(--mono-l-min))) * 1%) var(--mono-chroma) var(--mono-hue));
+  --mono-9: oklch(calc((var(--mono-l-min) + 9 / 39 * (var(--mono-l-max) - var(--mono-l-min))) * 1%) var(--mono-chroma) var(--mono-hue));
+  --mono-10: oklch(calc((var(--mono-l-min) + 10 / 39 * (var(--mono-l-max) - var(--mono-l-min))) * 1%) var(--mono-chroma) var(--mono-hue));
+  --mono-12: oklch(calc((var(--mono-l-min) + 12 / 39 * (var(--mono-l-max) - var(--mono-l-min))) * 1%) var(--mono-chroma) var(--mono-hue));
+  --mono-14: oklch(calc((var(--mono-l-min) + 14 / 39 * (var(--mono-l-max) - var(--mono-l-min))) * 1%) var(--mono-chroma) var(--mono-hue));
+  --mono-24: oklch(calc((var(--mono-l-min) + 24 / 39 * (var(--mono-l-max) - var(--mono-l-min))) * 1%) var(--mono-chroma) var(--mono-hue));
+  --mono-27: oklch(calc((var(--mono-l-min) + 27 / 39 * (var(--mono-l-max) - var(--mono-l-min))) * 1%) var(--mono-chroma) var(--mono-hue));
+  --mono-34: oklch(calc((var(--mono-l-min) + 34 / 39 * (var(--mono-l-max) - var(--mono-l-min))) * 1%) var(--mono-chroma) var(--mono-hue));
+  --mono-39: oklch(calc((var(--mono-l-min) + 39 / 39 * (var(--mono-l-max) - var(--mono-l-min))) * 1%) var(--mono-chroma) var(--mono-hue));
+
+  /* danger */
+  --danger-3: oklch(calc((38 + 3 / 4 * 34) * 1%) var(--danger-chroma) var(--danger-hue));
+  --danger-4: oklch(calc((38 + 4 / 4 * 34) * 1%) var(--danger-chroma) var(--danger-hue));
+
+  /* ── Layer 3 · Semantic aliases (dark) ── */
+  --surface-app: var(--mono-0);
+  --surface-card: var(--mono-7);
+  --surface-card-hover: var(--mono-10);
+  --surface-panel: oklch(calc(var(--mono-l-min) * 1%) var(--mono-chroma) var(--mono-hue) / 0.9);
+  --surface-input: oklch(100% var(--mono-chroma) var(--mono-hue) / 0.05);
+  --surface-hover: oklch(100% var(--mono-chroma) var(--mono-hue) / 0.1);
+  --surface-toggle: oklch(100% var(--mono-chroma) var(--mono-hue) / 0.12);
+  --surface-toggle-knob: oklch(100% var(--mono-chroma) var(--mono-hue) / 0.72);
+  --surface-modal: oklch(calc(var(--mono-l-min) * 1%) var(--mono-chroma) var(--mono-hue) / 0.96);
+  --surface-active: oklch(100% 0 0 / 0.16);
+  --surface-dropdown-active: oklch(100% 0 0 / 0.3);
+  --surface-danger: oklch(56% var(--danger-chroma) var(--danger-hue) / 0.44);
+  --surface-danger-hover: oklch(56% var(--danger-chroma) var(--danger-hue) / 0.64);
+
+  /* Glass — one system for the panel + any popover */
+  --glass-bg: color-mix(in srgb, var(--surface-modal) 68%, transparent);
+  --glass-border: var(--border-faint);
+  --glass-blur: blur(40px) saturate(180%);
+  --glass-radius: var(--radius-md);
+  --glass-shadow: 0 1px 0 rgb(255 255 255 / 0.07) inset, 0 16px 48px rgb(0 0 0 / 0.5);
+
+  /* Text */
+  --text-strong: var(--mono-39);
+  --text-default: oklch(100% var(--mono-chroma) var(--mono-hue) / 0.62);
+  --text-muted: oklch(100% var(--mono-chroma) var(--mono-hue) / 0.42);
+  --text-faint: oklch(100% var(--mono-chroma) var(--mono-hue) / 0.3);
+  --text-danger: var(--danger-3);
+  --accent: var(--mono-39); /* white accent (avemo default) */
+  --accent-on: var(--mono-0); /* text/icon on a solid accent fill */
+
+  /* Borders */
+  --border-subtle: oklch(100% var(--mono-chroma) var(--mono-hue) / 0.18);
+  --border-faint: oklch(100% var(--mono-chroma) var(--mono-hue) / 0.11);
+  --border-dark: oklch(100% var(--mono-chroma) var(--mono-hue) / 0.24);
+
+  /* Radii — px (NOT rem). The panel lives in a shadow root but `rem` still
+     resolves against the HOST PAGE's <html> font-size, so sites that set e.g.
+     `html { font-size: 62.5% }` shrank the whole panel. px makes it immune. */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+
+  /* Controls */
+  --control-h: 36px;
+  --control-h-sm: 32px;
+  --control-radius: var(--radius-sm);
+  --control-pad-x: 10px;
+  --pill-radius: 999px;
+
+  /* Spacing ladder (2px base) */
+  --space-0: 2px;
+  --space-1: 4px;
+  --space-2: 6px;
+  --space-3: 8px;
+  --space-4: 10px;
+  --space-5: 12px;
+  --space-6: 14px;
+  --space-7: 16px;
+  --space-8: 20px;
+  --space-9: 24px;
+  --space-10: 32px;
+
+  /* Type */
+  --fs-xxs: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+
+  /* Base typography — set explicitly so page inheritance can't leak in. */
+  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: var(--fs-md);
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+  /* `direction` is inherited and crosses the shadow boundary — pin LTR so an
+     RTL host page (<html dir="rtl">) can't mirror the panel's flex layout. */
+  direction: ltr;
+  writing-mode: horizontal-tb;
+  /* Other inherited text props that leak in from the host page and could distort
+     our layout/typography. Reset them so the panel renders identically anywhere. */
+  white-space: normal;
+  word-spacing: normal;
+  text-indent: 0;
+  text-shadow: none;
+  font-variant: normal;
+  font-feature-settings: normal;
+  cursor: auto;
+  color: var(--text-strong);
+  color-scheme: dark;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ── Light theme override (applied via .avemo-theme-light on the panel) ── */
+.avemo-theme-light {
+  --surface-app: var(--mono-34);
+  --surface-card: var(--mono-27);
+  --surface-card-hover: var(--mono-24);
+  --surface-panel: oklch(calc((var(--mono-l-max) - 21) * 1%) var(--mono-chroma) var(--mono-hue) / 0.9);
+  --surface-input: oklch(0% var(--mono-chroma) var(--mono-hue) / 0.04);
+  --surface-hover: oklch(0% var(--mono-chroma) var(--mono-hue) / 0.08);
+  --surface-toggle: oklch(0% var(--mono-chroma) var(--mono-hue) / 0.12);
+  --surface-toggle-knob: oklch(91% var(--mono-chroma) var(--mono-hue) / 0.95);
+  --surface-modal: oklch(calc((var(--mono-l-max) - 8) * 1%) var(--mono-chroma) var(--mono-hue) / 0.98);
+  --surface-active: oklch(0% 0 0 / 0.1);
+  --glass-bg: color-mix(in srgb, var(--surface-modal) 78%, transparent);
+  --glass-shadow: 0 1px 0 rgb(255 255 255 / 0.55) inset, 0 16px 48px rgb(0 0 0 / 0.16);
+  --text-strong: var(--mono-6);
+  --text-default: oklch(0% var(--mono-chroma) var(--mono-hue) / 0.66);
+  --text-muted: oklch(0% var(--mono-chroma) var(--mono-hue) / 0.46);
+  --text-faint: oklch(0% var(--mono-chroma) var(--mono-hue) / 0.28);
+  --accent: var(--mono-2, #0c0c0c);
+  --accent-on: var(--mono-39);
+  --border-subtle: oklch(0% var(--mono-chroma) var(--mono-hue) / 0.2);
+  --border-faint: oklch(0% var(--mono-chroma) var(--mono-hue) / 0.13);
+  --border-dark: oklch(0% var(--mono-chroma) var(--mono-hue) / 0.26);
+  color-scheme: light;
+}
+
+/* ── Reset within the shadow tree ── */
+*, *::before, *::after { box-sizing: border-box; }
+button, input, select, textarea { font: inherit; color: inherit; margin: 0; }
+button { border: 0; background: none; cursor: pointer; }
+
+/* ============================================================================
+   PANEL WINDOW
+   ============================================================================ */
+.avemo-panel {
+  position: fixed;
+  width: 320px;
+  max-height: min(78vh, 720px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  pointer-events: auto;
+  color: var(--text-strong);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--glass-radius);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  font-family: inherit;
+  font-size: var(--fs-md);
+}
+.avemo-panel.is-minimized { max-height: none; height: auto; }
+
+/* Header / drag handle */
+.avemo-panel__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: 44px;
+  flex: 0 0 auto;
+  padding: 0 var(--space-4) 0 var(--space-5);
+  border-bottom: 1px solid var(--border-faint);
+  cursor: grab;
+  user-select: none;
+}
+.avemo-panel__header.is-dragging { cursor: grabbing; }
+.avemo-brand { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+.avemo-brand__mark {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  color: var(--text-strong);
+}
+.avemo-brand__mark svg { width: 100%; height: 100%; display: block; }
+.avemo-panel__title {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  color: var(--text-strong);
+}
+.avemo-panel__actions { display: flex; align-items: center; gap: var(--space-1); margin-left: auto; }
+
+.avemo-iconbtn {
+  display: grid;
+  place-items: center;
+  width: var(--control-h-sm);
+  height: var(--control-h-sm);
+  border-radius: var(--radius-xs);
+  color: var(--text-muted);
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.avemo-iconbtn:hover { color: var(--text-strong); background: var(--surface-hover); }
+.avemo-iconbtn.is-on { color: var(--accent); background: var(--surface-active); }
+.avemo-iconbtn svg { width: 15px; height: 15px; }
+
+/* Tabs (segmented) */
+.avemo-tabs { padding: var(--space-4) var(--space-5) 0; flex: 0 0 auto; }
+
+/* Body */
+.avemo-panel__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* Keep scrolling inside the panel — don't chain to (or rubber-band) the page. */
+  overscroll-behavior: contain;
+  padding: var(--space-5);
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-dark) transparent;
+}
+.avemo-panel__body::-webkit-scrollbar { width: 8px; }
+.avemo-panel__body::-webkit-scrollbar-thumb { background: var(--border-dark); border-radius: 8px; }
+
+/* ============================================================================
+   SEGMENTED TOGGLE (tabs + align control) — from avemo-crm .seg-toggle
+   ============================================================================ */
+.seg-toggle {
+  display: flex;
+  padding: var(--space-0);
+  background: var(--surface-input);
+  border: 1px solid var(--border-faint);
+  border-radius: var(--control-radius);
+  gap: var(--space-0);
+}
+.seg-toggle button {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-4);
+  color: var(--text-default);
+  background: transparent;
+  border-radius: calc(var(--control-radius) - 2px);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.seg-toggle button:hover { color: var(--text-strong); }
+.seg-toggle button.on {
+  color: var(--text-strong);
+  background: var(--surface-hover);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset;
+}
+
+/* ============================================================================
+   SECTIONS + ROWS
+   ============================================================================ */
+.avemo-section { display: flex; flex-direction: column; gap: var(--space-3); }
+.avemo-section + .avemo-section { margin-top: var(--space-6); }
+.avemo-section-label {
+  font-size: var(--fs-xxs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+  padding: var(--space-2) 0;
+}
+
+.avemo-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  min-height: var(--control-h-sm);
+}
+.avemo-row__label {
+  flex: 0 0 auto;
+  width: 104px;
+  font-size: var(--fs-sm);
+  color: var(--text-default);
+}
+.avemo-row__control { flex: 1; min-width: 0; display: flex; justify-content: flex-end; align-items: center; gap: var(--space-3); }
+.avemo-row.is-stacked { flex-direction: column; align-items: stretch; gap: var(--space-3); }
+.avemo-row.is-stacked .avemo-row__control { justify-content: stretch; }
+
+.avemo-divider { height: 1px; background: var(--border-faint); margin: var(--space-5) 0; border: 0; }
+
+/* ============================================================================
+   TOGGLE SWITCH
+   ============================================================================ */
+.avemo-toggle {
+  position: relative;
+  width: 36px;
+  height: 20px;
+  flex: 0 0 auto;
+  border-radius: var(--pill-radius);
+  background: var(--surface-toggle);
+  transition: background-color 160ms ease;
+}
+.avemo-toggle::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--pill-radius);
+  background: var(--surface-toggle-knob);
+  transition: transform 160ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 160ms ease;
+}
+.avemo-toggle.is-on { background: var(--accent); }
+.avemo-toggle.is-on::after { transform: translateX(16px); background: var(--accent-on); }
+
+/* ============================================================================
+   NUMBER FIELD
+   ============================================================================ */
+.avemo-num {
+  display: inline-flex;
+  align-items: center;
+  height: var(--control-h-sm);
+  min-width: 76px;
+  background: var(--surface-input);
+  border: 1px solid var(--border-faint);
+  border-radius: var(--control-radius);
+  overflow: hidden;
+}
+.avemo-num input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 var(--space-4);
+  text-align: right;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--text-strong);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+}
+.avemo-num input::-webkit-outer-spin-button,
+.avemo-num input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.avemo-num__unit { padding-right: var(--space-4); color: var(--text-faint); font-size: var(--fs-xs); }
+.avemo-num:focus-within { border-color: var(--border-dark); }
+
+/* ============================================================================
+   SELECT / DROPDOWN
+   ============================================================================ */
+.avemo-select { position: relative; min-width: 128px; }
+.avemo-select__trigger {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  height: var(--control-h-sm);
+  padding: 0 var(--control-pad-x);
+  color: var(--text-default);
+  background: var(--surface-input);
+  border: 1px solid var(--border-faint);
+  border-radius: var(--control-radius);
+  font-size: var(--fs-sm);
+  text-align: left;
+  transition: color 120ms ease, background-color 120ms ease;
+}
+.avemo-select__trigger:hover { color: var(--text-strong); background: var(--surface-hover); }
+.avemo-select__value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avemo-select__chevron { margin-left: auto; color: var(--text-muted); flex: 0 0 auto; }
+.avemo-select__menu {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  left: 0;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: var(--space-2);
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  max-height: 240px;
+  overflow-y: auto;
+}
+.avemo-select__option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-default);
+  border-radius: var(--radius-xs);
+  font-size: var(--fs-sm);
+  text-align: left;
+  white-space: nowrap;
+}
+.avemo-select__option:hover { color: var(--text-strong); background: var(--surface-hover); }
+.avemo-select__option.is-active { color: var(--text-strong); background: var(--surface-dropdown-active); }
+
+/* ============================================================================
+   COLOR FIELD
+   ============================================================================ */
+.avemo-color { display: inline-flex; align-items: center; gap: var(--space-3); }
+.avemo-color__swatch {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-dark);
+  overflow: hidden;
+  cursor: pointer;
+}
+.avemo-color__swatch input[type='color'] {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.avemo-color__hex {
+  width: 80px;
+  height: var(--control-h-sm);
+  padding: 0 var(--space-4);
+  color: var(--text-default);
+  background: var(--surface-input);
+  border: 1px solid var(--border-faint);
+  border-radius: var(--control-radius);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  text-transform: uppercase;
+  outline: 0;
+}
+.avemo-color__hex:focus { border-color: var(--border-dark); color: var(--text-strong); }
+
+/* ============================================================================
+   RANGE SLIDER
+   ============================================================================ */
+.avemo-range { flex: 1; display: flex; align-items: center; gap: var(--space-4); }
+.avemo-range input[type='range'] {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.avemo-range input[type='range']::-webkit-slider-runnable-track {
+  height: 3px;
+  border-radius: 3px;
+  background: var(--surface-toggle);
+}
+.avemo-range input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: var(--accent);
+  border: 2px solid var(--surface-modal);
+}
+.avemo-range input[type='range']::-moz-range-track { height: 3px; border-radius: 3px; background: var(--surface-toggle); }
+.avemo-range input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid var(--surface-modal); border-radius: 50%; background: var(--accent); }
+.avemo-range__value { flex: 0 0 auto; width: 40px; text-align: right; color: var(--text-muted); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+
+/* ============================================================================
+   BUTTONS
+   ============================================================================ */
+.avemo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  height: var(--control-h-sm);
+  padding: 0 var(--space-5);
+  color: var(--text-default);
+  background: var(--surface-input);
+  border: 1px solid var(--border-faint);
+  border-radius: var(--control-radius);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+.avemo-btn:hover { color: var(--text-strong); background: var(--surface-hover); }
+.avemo-btn.is-primary { color: var(--accent-on); background: var(--accent); border-color: transparent; }
+.avemo-btn.is-primary:hover { opacity: 0.92; background: var(--accent); }
+.avemo-btn.is-ghost { background: transparent; border-color: transparent; }
+.avemo-btn.is-ghost:hover { background: var(--surface-hover); }
+.avemo-btn.is-danger { color: var(--text-danger); background: var(--surface-danger); border-color: transparent; }
+.avemo-btn.is-danger:hover { color: #fff; background: var(--surface-danger-hover); }
+.avemo-btn.is-block { width: 100%; }
+.avemo-btn svg { width: 14px; height: 14px; }
+
+/* ============================================================================
+   MISC
+   ============================================================================ */
+.avemo-kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 var(--space-3);
+  color: var(--text-default);
+  background: var(--surface-input);
+  border: 1px solid var(--border-subtle);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-xs);
+  font-size: var(--fs-xxs);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+.avemo-hint { font-size: var(--fs-xs); color: var(--text-faint); line-height: 1.5; }
+.avemo-empty { padding: var(--space-8) var(--space-5); text-align: center; color: var(--text-faint); font-size: var(--fs-sm); }
+.avemo-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 24px;
+  padding: 0 var(--space-4);
+  color: var(--text-default);
+  background: var(--surface-input);
+  border: 1px solid var(--border-faint);
+  border-radius: var(--pill-radius);
+  font-size: var(--fs-xs);
+}
+
+/* ============================================================================
+   OVERLAY LAYER — COLUMN GRID
+   ============================================================================ */
+.avemo-grid { position: fixed; inset: 0; pointer-events: none; }
+.avemo-grid__cols { display: grid; height: 100%; }
+.avemo-grid__col { height: 100%; }
+
+/* ── BASELINE + ROWS (repeating gradients set inline by renderer) ── */
+.avemo-baseline { position: fixed; inset: 0; pointer-events: none; }
+.avemo-rows { position: fixed; inset: 0; pointer-events: none; }
+
+/* ============================================================================
+   OVERLAY LAYER — HOVER INSPECTOR
+   ============================================================================ */
+.avemo-insp { position: fixed; pointer-events: none; }
+.avemo-insp__content { position: absolute; box-sizing: border-box; }
+.avemo-insp__margin { position: fixed; pointer-events: none; box-sizing: border-box; }
+.avemo-insp__pad { position: fixed; pointer-events: none; box-sizing: border-box; }
+.avemo-insp__box {
+  position: fixed;
+  pointer-events: none;
+  box-sizing: border-box;
+  outline: 1px solid var(--insp-accent, #3874ff);
+  background: color-mix(in srgb, var(--insp-accent, #3874ff) 8%, transparent);
+}
+.avemo-insp__dim {
+  position: fixed;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--insp-accent, #3874ff);
+  color: #fff;
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.avemo-insp__tip {
+  position: fixed;
+  min-width: 150px;
+  max-width: 280px;
+  padding: 8px 10px;
+  background: var(--glass-bg, rgba(0, 0, 0, 0.92));
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.12));
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.5);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  color: var(--text-strong, #fff);
+  font-family: 'Inter', system-ui, sans-serif;
+  font-size: 11px;
+  line-height: 1.55;
+}
+.avemo-insp__tip-tag { font-weight: 600; color: var(--insp-accent, #3874ff); font-size: 11.5px; }
+.avemo-insp__tip-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: rgba(255, 255, 255, 0.62); }
+.avemo-insp__tip-row b { color: #fff; font-weight: 500; font-variant-numeric: tabular-nums; }
+.avemo-insp__tip-sep { height: 1px; background: rgba(255, 255, 255, 0.1); margin: 5px 0; }
+.avemo-insp__tip-swatch { width: 10px; height: 10px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.24); display: inline-block; vertical-align: -1px; margin-right: 5px; }
+.avemo-insp__tip-classes { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
+.avemo-insp__tip-chip {
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.09);
+  color: rgba(255, 255, 255, 0.82);
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* ── Forced colors (Windows High Contrast): keep our OWN visualization + state
+   colors instead of collapsing to the system palette. Deliberately NOT applied to
+   the injected page-outline styles (those must respect the user's preference). ── */
+@media (forced-colors: active) {
+  .avemo-grid__col,
+  .avemo-insp__box,
+  .avemo-insp__margin,
+  .avemo-insp__pad,
+  .avemo-insp__dim,
+  .avemo-insp__tip,
+  .avemo-insp__tip-tag,
+  .avemo-insp__tip-swatch,
+  .avemo-insp__tip-chip,
+  .avemo-toggle,
+  .avemo-toggle::after,
+  .avemo-iconbtn.is-on,
+  .avemo-color__swatch,
+  .seg-toggle button.on,
+  .avemo-range input[type='range']::-webkit-slider-thumb,
+  .avemo-range input[type='range']::-webkit-slider-runnable-track {
+    forced-color-adjust: none;
+  }
+}
