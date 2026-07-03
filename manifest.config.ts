@@ -20,7 +20,7 @@ export default defineManifest({
   // No popup — clicking the toolbar icon toggles the in-page panel (handled in
   // the background worker via chrome.action.onClicked).
   action: {
-    default_title: 'Avemo Dev — toggle panel (⌘⇧G)',
+    default_title: 'Avemo Dev — toggle panel (⌘⇧Y)',
     default_icon: {
       16: 'icons/icon-16.png',
       32: 'icons/icon-32.png',
@@ -45,7 +45,10 @@ export default defineManifest({
 
   commands: {
     'toggle-panel': {
-      suggested_key: { default: 'Ctrl+Shift+G', mac: 'Command+Shift+G' },
+      // NB: ⌘⇧G is the browser's built-in "Find previous" on macOS, so it never
+      // reached the extension — ⌘⇧Y / Ctrl⇧Y is conflict-free (rebindable at
+      // chrome://extensions/shortcuts).
+      suggested_key: { default: 'Ctrl+Shift+Y', mac: 'Command+Shift+Y' },
       description: 'Toggle the Avemo Dev panel',
     },
   },

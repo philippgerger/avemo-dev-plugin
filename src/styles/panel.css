@@ -228,6 +228,8 @@ button { border: 0; background: none; cursor: pointer; }
 }
 .avemo-iconbtn:hover { color: var(--text-strong); background: var(--surface-hover); }
 .avemo-iconbtn.is-on { color: var(--accent); background: var(--surface-active); }
+/* Close is destructive — flip it red on hover. */
+.avemo-iconbtn.is-close:hover { color: #fff; background: var(--surface-danger); }
 .avemo-iconbtn svg { width: 15px; height: 15px; }
 
 /* Tabs (segmented) */
@@ -544,6 +546,14 @@ button { border: 0; background: none; cursor: pointer; }
   font-variant-numeric: tabular-nums;
 }
 .avemo-hint { font-size: var(--fs-xs); color: var(--text-faint); line-height: 1.5; }
+.avemo-link {
+  color: var(--text-default);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--border-dark);
+  transition: color 120ms ease, text-decoration-color 120ms ease;
+}
+.avemo-link:hover { color: var(--text-strong); text-decoration-color: currentColor; }
 .avemo-empty { padding: var(--space-8) var(--space-5); text-align: center; color: var(--text-faint); font-size: var(--fs-sm); }
 .avemo-chip {
   display: inline-flex;
@@ -634,6 +644,20 @@ button { border: 0; background: none; cursor: pointer; }
    ============================================================================ */
 
 /* Eyedropper recent colors */
+/* Color tools (Tools tab) — stacked with breathing room between the pick
+   button, hint, and the recent-colors block. */
+.avemo-color-tools { display: flex; flex-direction: column; gap: var(--space-5); margin-top: var(--space-2); }
+.avemo-recent { display: flex; flex-direction: column; gap: var(--space-3); }
+.avemo-recent__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.avemo-recent__label {
+  font-size: var(--fs-xxs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+.avemo-recent__clear { height: 24px; padding: 0 var(--space-3); font-size: var(--fs-xs); }
+
 .avemo-swatches { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .avemo-swatches__item {
   width: 22px;
@@ -790,7 +814,7 @@ button { border: 0; background: none; cursor: pointer; }
   text-align: left;
   transition: border-color 120ms ease, background-color 120ms ease, transform 120ms ease;
 }
-.avemo-preset-card:hover { border-color: var(--border-subtle); transform: translateY(-1px); }
+.avemo-preset-card:hover { border-color: var(--border-subtle); background: var(--surface-hover); }
 .avemo-preset-card.is-active { border-color: var(--accent); background: var(--surface-hover); }
 
 .avemo-preset-card__foot {

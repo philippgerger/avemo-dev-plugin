@@ -208,6 +208,10 @@ export const useSettingsStore = defineStore('avemo', {
       this.global.recentColors = list.slice(0, 10)
       this.persistGlobal()
     },
+    clearRecentColors() {
+      this.global.recentColors = []
+      this.persistGlobal()
+    },
 
     // ── Grid snap: match the column grid to a picked element's box ────────
     snapColumnsToRect(rect: { left: number; width: number }) {

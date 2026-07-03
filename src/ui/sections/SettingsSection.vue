@@ -108,8 +108,8 @@ onBeforeUnmount(cancelCapture)
   <div class="avemo-section">
     <span class="avemo-section-label">Shortcuts</span>
     <p class="avemo-hint">
-      Open or close the panel with <span class="avemo-kbd">⌘⇧G</span>
-      (<span class="avemo-kbd">Ctrl⇧G</span>). Rebind at chrome://extensions/shortcuts.
+      Open or close the panel with <span class="avemo-kbd">⌘⇧Y</span>
+      (<span class="avemo-kbd">Ctrl⇧Y</span>). Rebind at chrome://extensions/shortcuts.
     </p>
 
     <Row v-for="item in ACTIONS" :key="item.action" :label="item.label">
@@ -132,6 +132,14 @@ onBeforeUnmount(cancelCapture)
       <RotateCcw :size="14" />
       Reset this site
     </button>
-    <p class="avemo-hint">Avemo Dev</p>
+    <p class="avemo-hint">
+      Avemo Dev — part of
+      <a
+        class="avemo-link"
+        href="https://avemostudio.com"
+        target="_blank"
+        rel="noopener noreferrer"
+      >avemostudio.com</a>
+    </p>
   </div>
 </template>

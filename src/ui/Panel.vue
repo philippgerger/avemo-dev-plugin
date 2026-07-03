@@ -127,7 +127,7 @@ function onPointerUp(e: PointerEvent) {
         </button>
         <button
           type="button"
-          class="avemo-iconbtn"
+          class="avemo-iconbtn is-close"
           title="Close"
           @click="store.togglePanel(false)"
         >

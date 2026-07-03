@@ -37,26 +37,41 @@ function flash(hex: string) {
   <!-- ── Color / eyedropper ───────────────────────────────────────────── -->
   <div class="avemo-section">
     <span class="avemo-section-label">Color</span>
-    <button
-      type="button"
-      class="avemo-btn is-primary is-block"
-      :disabled="!supported"
-      @click="pick"
-    >
-      <Pipette :size="14" />
-      {{ copied ? 'Copied ' + copied : 'Pick a color' }}
-    </button>
-    <p v-if="!supported" class="avemo-hint">The eyedropper needs Chrome 95+.</p>
-    <div v-if="store.global.recentColors.length" class="avemo-swatches">
+    <div class="avemo-color-tools">
       <button
-        v-for="c in store.global.recentColors"
-        :key="c"
         type="button"
-        class="avemo-swatches__item"
-        :style="{ background: c }"
-        :title="c + ' — click to copy'"
-        @click="copySwatch(c)"
-      />
+        class="avemo-btn is-primary is-block"
+        :disabled="!supported"
+        @click="pick"
+      >
+        <Pipette :size="14" />
+        {{ copied ? 'Copied ' + copied : 'Pick a color' }}
+      </button>
+      <p v-if="!supported" class="avemo-hint">The eyedropper needs Chrome 95+.</p>
+
+      <div v-if="store.global.recentColors.length" class="avemo-recent">
+        <div class="avemo-recent__head">
+          <span class="avemo-recent__label">Recent</span>
+          <button
+            type="button"
+            class="avemo-btn is-ghost avemo-recent__clear"
+            @click="store.clearRecentColors()"
+          >
+            Clear
+          </button>
+        </div>
+        <div class="avemo-swatches">
+          <button
+            v-for="c in store.global.recentColors"
+            :key="c"
+            type="button"
+            class="avemo-swatches__item"
+            :style="{ background: c }"
+            :title="c + ' — click to copy'"
+            @click="copySwatch(c)"
+          />
+        </div>
+      </div>
     </div>
   </div>
 

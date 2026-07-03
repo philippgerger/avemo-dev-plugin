@@ -173,8 +173,10 @@ export function createRulers(ctx: OverlayContext): { destroy(): void } {
     corner = el('avemo-ruler-corner')
     topBar.style.pointerEvents = 'auto'
     leftBar.style.pointerEvents = 'auto'
-    topBar.addEventListener('pointerdown', (e) => startCreate('x', e))
-    leftBar.addEventListener('pointerdown', (e) => startCreate('y', e))
+    // Dragging DOWN from the top ruler pulls a horizontal guide (varies in y);
+    // dragging RIGHT from the left ruler pulls a vertical guide (varies in x).
+    topBar.addEventListener('pointerdown', (e) => startCreate('y', e))
+    leftBar.addEventListener('pointerdown', (e) => startCreate('x', e))
     chX = el('avemo-crosshair-x')
     chY = el('avemo-crosshair-y')
     coord = el('avemo-coord')
