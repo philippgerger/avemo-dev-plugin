@@ -1,21 +1,18 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
-import { Save, Trash2, Plus, Crosshair } from 'lucide-vue-next'
+import { Save, Trash2, Plus, Crosshair, Check } from 'lucide-vue-next'
 import { useSettingsStore } from '@/stores/settings'
 import type { GridAlign, GridBreakpoint } from '@/lib/types'
 import Row from '../components/Row.vue'
 import ToggleSwitch from '../components/ToggleSwitch.vue'
 import NumberField from '../components/NumberField.vue'
-import SelectField from '../components/SelectField.vue'
 import ColorField from '../components/ColorField.vue'
 import RangeField from '../components/RangeField.vue'
+import PresetThumb from '../components/PresetThumb.vue'
 
 const store = useSettingsStore()
 
 // ── Presets ──────────────────────────────────────────────────────────────
-const presetOptions = computed(() =>
-  store.presets.map((p) => ({ value: p.id, label: p.name })),
-)
 const activePresetId = computed(() => store.global.activePresetId ?? '')
 
 const showSaveInput = ref(false)
@@ -92,13 +89,34 @@ function addBp() {
 <template>
   <div class="avemo-section">
     <span class="avemo-section-label">Preset</span>
-    <Row label="Preset">
-      <SelectField
-        :model-value="activePresetId"
-        :options="presetOptions"
-        @update:model-value="(id) => store.applyPreset(id)"
-      />
-    </Row>
+    <div class="avemo-preset-grid" role="group" aria-label="Grid presets">
+      <div v-for="p in store.presets" :key="p.id" class="avemo-preset-cardwrap">
+        <button
+          type="button"
+          class="avemo-preset-card"
+          :class="{ 'is-active': activePresetId === p.id }"
+          :aria-pressed="activePresetId === p.id"
+          :title="`Apply ${p.name}`"
+          @click="store.applyPreset(p.id)"
+        >
+          <PresetThumb :preset="p" />
+          <span class="avemo-preset-card__foot">
+            <span class="avemo-preset-card__name">{{ p.name }}</span>
+            <Check v-if="activePresetId === p.id" :size="14" class="avemo-preset-card__check" />
+          </span>
+        </button>
+        <button
+          v-if="!p.builtin"
+          type="button"
+          class="avemo-preset-card__del"
+          title="Delete preset"
+          aria-label="Delete preset"
+          @click.stop="store.deletePreset(p.id)"
+        >
+          ×
+        </button>
+      </div>
+    </div>
 
     <Row v-if="!showSaveInput">
       <button class="avemo-btn is-ghost is-block" type="button" @click="showSaveInput = true">

@@ -768,6 +768,95 @@ button { border: 0; background: none; cursor: pointer; }
 .avemo-bp__remove { color: var(--text-faint); }
 .avemo-bp__remove:hover { color: var(--text-danger); }
 
+/* ── Preset cards — a pressable grid of mini previews (see PresetThumb.vue),
+   modelled on avemo-crm's theme cards. Replaces the old preset dropdown. ── */
+.avemo-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-3);
+}
+.avemo-preset-cardwrap { position: relative; display: flex; min-width: 0; }
+.avemo-preset-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  background: var(--surface-input);
+  border: 1px solid var(--border-faint);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 120ms ease, background-color 120ms ease, transform 120ms ease;
+}
+.avemo-preset-card:hover { border-color: var(--border-subtle); transform: translateY(-1px); }
+.avemo-preset-card.is-active { border-color: var(--accent); background: var(--surface-hover); }
+
+.avemo-preset-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+.avemo-preset-card__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-default);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.avemo-preset-card.is-active .avemo-preset-card__name { color: var(--text-strong); }
+.avemo-preset-card__check { flex: 0 0 auto; color: var(--accent); }
+
+/* Custom presets carry a hover-reveal delete badge in the corner. */
+.avemo-preset-card__del {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: #fff;
+  background: var(--surface-danger);
+  border: 2px solid var(--surface-modal);
+  border-radius: var(--pill-radius);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 120ms ease, transform 120ms ease, background-color 120ms ease;
+}
+.avemo-preset-card__del:hover { background: var(--surface-danger-hover); transform: scale(1.12); }
+.avemo-preset-cardwrap:hover .avemo-preset-card__del,
+.avemo-preset-card__del:focus-visible { opacity: 1; }
+
+/* Mini preview canvas — layered baseline/row gradients + column bars. */
+.avemo-preset-thumb {
+  position: relative;
+  display: block;
+  height: 52px;
+  background: var(--surface-app); /* adapts: dark canvas in dark theme, light in light */
+  border-bottom: 1px solid var(--border-faint);
+  overflow: hidden;
+}
+.avemo-preset-thumb__layer { position: absolute; inset: 0; }
+.avemo-preset-thumb__cols {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.avemo-preset-thumb__bars { display: flex; flex: 0 1 auto; width: 100%; min-width: 0; }
+.avemo-preset-thumb__bar { flex: 1 1 0; min-width: 0; }
+
 /* ── Forced colors (Windows High Contrast): keep our OWN visualization + state
    colors instead of collapsing to the system palette. Deliberately NOT applied to
    the injected page-outline styles (those must respect the user's preference). ── */
@@ -787,6 +876,11 @@ button { border: 0; background: none; cursor: pointer; }
   .avemo-color__swatch,
   .seg-toggle button.on,
   .avemo-swatches__item,
+  .avemo-preset-thumb,
+  .avemo-preset-thumb__layer,
+  .avemo-preset-thumb__bar,
+  .avemo-preset-card__check,
+  .avemo-preset-card__del,
   .avemo-measure__box,
   .avemo-measure__line,
   .avemo-measure__label,
