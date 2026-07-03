@@ -49,4 +49,14 @@ export default defineManifest({
       description: 'Toggle the Avemo Dev panel',
     },
   },
+
+  // The bundled Inter woff2 files, referenced by the injected @font-face via
+  // chrome.runtime.getURL. (On ultra-strict-CSP sites the font may be blocked and
+  // gracefully falls back to system-ui.)
+  web_accessible_resources: [
+    {
+      resources: ['fonts/*.woff2'],
+      matches: ['http://*/*', 'https://*/*'],
+    },
+  ],
 })

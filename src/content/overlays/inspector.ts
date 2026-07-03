@@ -1,5 +1,6 @@
 import type { InspectorConfig } from '@/lib/types'
 import { rgbToHex } from '@/lib/color'
+import { copyText } from '@/lib/clipboard'
 import type { Overlay, OverlayContext } from './types'
 
 // Kept in sync with overlay-root.ts's HOST_ID. Points hit-tested inside our own
@@ -63,6 +64,9 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
   let lastNode: Element | null = null
   let lastSig = ''
   let bands: Bands = { mt: 0, mr: 0, mb: 0, ml: 0, pt: 0, pr: 0, pb: 0, pl: 0, bt: 0, br: 0, bb: 0, bl: 0 }
+  // Pin: click an element to freeze the readout and make the tooltip interactive.
+  let pinned = false
+  let pinnedNode: Element | null = null
 
   // Visual nodes: created once on first enable, restyled every frame.
   let box: HTMLDivElement | null = null
@@ -116,6 +120,78 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
     swatch.style.background = color
     value.append(swatch, doc.createTextNode(rgbToHex(color)))
     return row
+  }
+
+  function unpin(): void {
+    pinned = false
+    pinnedNode = null
+    lastNode = null
+    if (tip) tip.classList.remove('is-pinned')
+    scheduleDraw()
+  }
+
+  function flashDone(el: HTMLElement, revert?: () => void): void {
+    el.classList.add('is-done')
+    win.setTimeout(() => {
+      el.classList.remove('is-done')
+      revert?.()
+    }, 900)
+  }
+
+  function copyBtn(label: string, text: string): HTMLButtonElement {
+    const b = doc.createElement('button')
+    b.type = 'button'
+    b.className = 'avemo-insp__copy'
+    b.textContent = label
+    b.addEventListener('click', (e) => {
+      e.stopPropagation()
+      void copyText(text).then((ok) => {
+        if (ok) {
+          b.textContent = 'Copied'
+          flashDone(b, () => (b.textContent = label))
+        }
+      })
+    })
+    return b
+  }
+
+  // A compact computed-CSS snippet for the copy action.
+  function cssSnippet(node: Element, cs: CSSStyleDeclaration): string {
+    const cls = Array.from(node.classList)
+    const sel =
+      node.tagName.toLowerCase() +
+      (node.id ? `#${node.id}` : '') +
+      (cls.length ? '.' + cls.join('.') : '')
+    const props = [
+      'display', 'width', 'height', 'padding', 'margin', 'border', 'border-radius',
+      'font-family', 'font-size', 'font-weight', 'line-height', 'color', 'background-color',
+    ]
+    const lines = props
+      .map((p) => ({ p, v: cs.getPropertyValue(p).trim() }))
+      .filter(({ v }) => v.length > 0)
+      .map(({ p, v }) => `  ${p}: ${v};`)
+    return `${sel} {\n${lines.join('\n')}\n}`
+  }
+
+  const onClick = (e: MouseEvent): void => {
+    if (!cfg?.enabled) return
+    // Clicks on our own tooltip (copy buttons / chips) are handled there.
+    if (tip && e.composedPath().includes(tip)) return
+    const node = doc.elementFromPoint(e.clientX, e.clientY)
+    if (!isInspectable(node)) {
+      if (pinned) unpin()
+      return
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    if (pinned && node === pinnedNode) {
+      unpin()
+    } else {
+      pinned = true
+      pinnedNode = node
+      lastNode = null // force a content rebuild (adds the copy bar)
+      scheduleDraw()
+    }
   }
 
   function isInspectable(node: Element | null): node is Element {
@@ -181,6 +257,7 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
 
     // Tooltip
     tipEl.textContent = ''
+    tipEl.classList.toggle('is-pinned', pinned)
     const idSel = node.id ? `#${node.id}` : ''
     const classes = Array.from(node.classList)
     const firstClass = classes.length && !c.showAllClasses ? `.${classes[0]}` : ''
@@ -196,6 +273,13 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
         const chip = doc.createElement('span')
         chip.className = 'avemo-insp__tip-chip'
         chip.textContent = cls
+        if (pinned) {
+          chip.title = 'Copy'
+          chip.addEventListener('click', (e) => {
+            e.stopPropagation()
+            void copyText(cls)
+          })
+        }
         wrap.appendChild(chip)
       }
       tipEl.appendChild(wrap)
@@ -225,9 +309,20 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
       rows.push(weight)
     }
     if (c.showColors) {
-      rows.push(makeSwatchRow('color', cs.color))
+      const colorRow = makeSwatchRow('color', cs.color)
+      rows.push(colorRow)
+      let bgRow: HTMLElement | null = null
       if (!isTransparent(cs.backgroundColor)) {
-        rows.push(makeSwatchRow('background', cs.backgroundColor))
+        bgRow = makeSwatchRow('background', cs.backgroundColor)
+        rows.push(bgRow)
+      }
+      if (pinned) {
+        colorRow.style.cursor = 'pointer'
+        colorRow.addEventListener('click', () => void copyText(rgbToHex(cs.color)))
+        if (bgRow) {
+          bgRow.style.cursor = 'pointer'
+          bgRow.addEventListener('click', () => void copyText(rgbToHex(cs.backgroundColor)))
+        }
       }
     }
 
@@ -236,6 +331,15 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
       sep.className = 'avemo-insp__tip-sep'
       tipEl.appendChild(sep)
       for (const row of rows) tipEl.appendChild(row)
+    }
+
+    // Copy actions — only when pinned (the tooltip is interactive then).
+    if (pinned) {
+      const bar = doc.createElement('div')
+      bar.className = 'avemo-insp__bar'
+      if (classes.length) bar.appendChild(copyBtn('Copy classes', classes.join(' ')))
+      bar.appendChild(copyBtn('Copy CSS', cssSnippet(node, cs)))
+      tipEl.appendChild(bar)
     }
   }
 
@@ -285,15 +389,25 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
       dimEl.style.display = 'none'
     }
 
-    // tooltip near the cursor, flipping at the viewport edges to stay on-screen
+    // tooltip: anchored beside the element when pinned (stable + clickable), else
+    // near the cursor. Both flip at the viewport edges to stay on-screen.
     tipEl.style.display = 'block'
-    const offset = 14
     const tw = tipEl.offsetWidth
     const th = tipEl.offsetHeight
-    let tx = mouseX + offset
-    let ty = mouseY + offset
-    if (tx + tw > win.innerWidth - 4) tx = mouseX - offset - tw
-    if (ty + th > win.innerHeight - 4) ty = mouseY - offset - th
+    let tx: number
+    let ty: number
+    if (pinned) {
+      tx = rect.right + 8
+      if (tx + tw > win.innerWidth - 4) tx = rect.left - 8 - tw
+      ty = rect.top
+      if (ty + th > win.innerHeight - 4) ty = win.innerHeight - 4 - th
+    } else {
+      const offset = 14
+      tx = mouseX + offset
+      ty = mouseY + offset
+      if (tx + tw > win.innerWidth - 4) tx = mouseX - offset - tw
+      if (ty + th > win.innerHeight - 4) ty = mouseY - offset - th
+    }
     tipEl.style.left = `${Math.max(4, tx)}px`
     tipEl.style.top = `${Math.max(4, ty)}px`
   }
@@ -303,14 +417,20 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
       hideAll()
       return
     }
-    const node = doc.elementFromPoint(mouseX, mouseY)
+    let node: Element | null
+    if (pinned && pinnedNode && pinnedNode.isConnected && isInspectable(pinnedNode)) {
+      node = pinnedNode // frozen on the pinned element
+    } else {
+      if (pinned) unpin() // the pinned node went away
+      node = doc.elementFromPoint(mouseX, mouseY)
+    }
     if (!isInspectable(node)) {
       hideAll()
       return
     }
     ensureDom()
     const c = cfg
-    const sig = sigFor(node, c)
+    const sig = sigFor(node, c) + (pinned ? '|pin' : '')
     if (node !== lastNode || sig !== lastSig) {
       renderContent(node, c)
       lastNode = node
@@ -330,6 +450,7 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
   const onMove = (e: MouseEvent): void => {
     mouseX = e.clientX
     mouseY = e.clientY
+    if (pinned) return // frozen on the pinned element; ignore hover
     scheduleDraw()
   }
   // Scroll/resize don't move the cursor but do change viewport-relative rects.
@@ -339,6 +460,7 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
     if (listening) return
     listening = true
     doc.addEventListener('mousemove', onMove, { passive: true })
+    doc.addEventListener('click', onClick, { capture: true })
     // Capture so we catch scrolls from any nested scroll container, not just root.
     doc.addEventListener('scroll', onReflow, { capture: true, passive: true })
     win.addEventListener('resize', onReflow, { passive: true })
@@ -348,6 +470,7 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
     if (!listening) return
     listening = false
     doc.removeEventListener('mousemove', onMove)
+    doc.removeEventListener('click', onClick, { capture: true })
     doc.removeEventListener('scroll', onReflow, { capture: true })
     win.removeEventListener('resize', onReflow)
     if (rafId !== null) {
@@ -365,6 +488,8 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
         attach()
         scheduleDraw()
       } else {
+        pinned = false
+        pinnedNode = null
         detach()
         hideAll()
       }
@@ -374,6 +499,8 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
       for (const el of [box, marginRing, padRing, dim, tip]) el?.remove()
       box = marginRing = padRing = dim = tip = null
       lastNode = null
+      pinned = false
+      pinnedNode = null
     },
   }
 }

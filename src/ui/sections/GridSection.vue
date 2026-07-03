@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Save } from 'lucide-vue-next'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { Save, Trash2, Plus, Crosshair } from 'lucide-vue-next'
 import { useSettingsStore } from '@/stores/settings'
-import type { GridAlign } from '@/lib/types'
+import type { GridAlign, GridBreakpoint } from '@/lib/types'
 import Row from '../components/Row.vue'
 import ToggleSwitch from '../components/ToggleSwitch.vue'
 import NumberField from '../components/NumberField.vue'
@@ -48,6 +48,45 @@ function setFullWidth(full: boolean) {
 }
 
 const pct = (n: number) => `${Math.round(n * 100)}%`
+
+// ── Responsive breakpoints ─────────────────────────────────────────────────
+const winW = ref(window.innerWidth)
+const onResize = () => (winW.value = window.innerWidth)
+onMounted(() => window.addEventListener('resize', onResize))
+onBeforeUnmount(() => window.removeEventListener('resize', onResize))
+
+const breakpoints = computed(() => store.config.columns.breakpoints)
+
+// Index of the breakpoint that applies at the current viewport width (largest
+// minWidth <= winW). Stored order needn't be sorted — the renderer sorts a copy.
+const activeBpIndex = computed(() => {
+  let idx = -1
+  let best = -Infinity
+  breakpoints.value.forEach((b, i) => {
+    if (winW.value >= b.minWidth && b.minWidth >= best) {
+      best = b.minWidth
+      idx = i
+    }
+  })
+  return idx
+})
+
+function setBreakpoints(next: GridBreakpoint[]) {
+  store.patchColumns({ breakpoints: next })
+}
+function updateBp(i: number, patch: Partial<GridBreakpoint>) {
+  setBreakpoints(breakpoints.value.map((b, idx) => (idx === i ? { ...b, ...patch } : b)))
+}
+function removeBp(i: number) {
+  setBreakpoints(breakpoints.value.filter((_, idx) => idx !== i))
+}
+function addBp() {
+  const last = breakpoints.value[breakpoints.value.length - 1]
+  setBreakpoints([
+    ...breakpoints.value,
+    { minWidth: last ? last.minWidth + 320 : 0, count: 12, gutter: 16, margin: 24, maxWidth: null },
+  ])
+}
 </script>
 
 <template>
@@ -168,6 +207,16 @@ const pct = (n: number) => `${Math.round(n * 100)}%`
         />
       </Row>
 
+      <Row>
+        <button class="avemo-btn is-block" type="button" @click="store.setGridSnap(true)">
+          <Crosshair :size="14" />
+          Snap grid to element
+        </button>
+      </Row>
+      <p v-if="store.tools.gridSnap" class="avemo-hint">
+        Click a container on the page to match the grid to it.
+      </p>
+
       <hr class="avemo-divider" />
 
       <Row label="Responsive">
@@ -176,9 +225,84 @@ const pct = (n: number) => `${Math.round(n * 100)}%`
           @update:model-value="(v) => store.patchColumns({ responsive: v })"
         />
       </Row>
-      <p v-if="store.config.columns.responsive" class="avemo-hint">
-        Breakpoints follow the default 4 / 8 / 12 column ladder in v1.
-      </p>
+      <template v-if="store.config.columns.responsive">
+        <p class="avemo-hint">Column values switch by viewport width. The active breakpoint is highlighted.</p>
+        <div class="avemo-bp-list">
+          <div
+            v-for="(bp, i) in breakpoints"
+            :key="i"
+            class="avemo-bp"
+            :class="{ 'is-active': i === activeBpIndex }"
+          >
+            <div class="avemo-bp__head">
+              <span class="avemo-bp__title">≥ {{ bp.minWidth }}px</span>
+              <span v-if="i === activeBpIndex" class="avemo-bp__badge">Active</span>
+              <button
+                class="avemo-iconbtn avemo-bp__remove"
+                type="button"
+                title="Remove breakpoint"
+                @click="removeBp(i)"
+              >
+                <Trash2 :size="14" />
+              </button>
+            </div>
+            <Row label="Min width">
+              <NumberField
+                :model-value="bp.minWidth"
+                :min="0"
+                :step="10"
+                unit="px"
+                @update:model-value="(v) => updateBp(i, { minWidth: v })"
+              />
+            </Row>
+            <Row label="Columns">
+              <NumberField
+                :model-value="bp.count"
+                :min="1"
+                :max="24"
+                @update:model-value="(v) => updateBp(i, { count: v })"
+              />
+            </Row>
+            <Row label="Gutter">
+              <NumberField
+                :model-value="bp.gutter"
+                :min="0"
+                unit="px"
+                @update:model-value="(v) => updateBp(i, { gutter: v })"
+              />
+            </Row>
+            <Row label="Margin">
+              <NumberField
+                :model-value="bp.margin"
+                :min="0"
+                unit="px"
+                @update:model-value="(v) => updateBp(i, { margin: v })"
+              />
+            </Row>
+            <Row label="Full width">
+              <ToggleSwitch
+                :model-value="bp.maxWidth === null"
+                @update:model-value="(full) => updateBp(i, { maxWidth: full ? null : (bp.maxWidth ?? 1200) })"
+              />
+            </Row>
+            <Row v-if="bp.maxWidth !== null" label="Max width">
+              <NumberField
+                :model-value="bp.maxWidth ?? 1200"
+                :min="320"
+                :step="10"
+                unit="px"
+                @update:model-value="(v) => updateBp(i, { maxWidth: v })"
+              />
+            </Row>
+          </div>
+        </div>
+        <Row>
+          <button class="avemo-btn is-block" type="button" @click="addBp">
+            <Plus :size="14" />
+            Add breakpoint
+          </button>
+        </Row>
+      </template>
     </template>
   </div>
 </template>

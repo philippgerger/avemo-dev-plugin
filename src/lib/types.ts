@@ -98,6 +98,23 @@ export interface InspectorConfig {
   accentColor: string
 }
 
+// ── Rulers & guides ───────────────────────────────────────────────────────
+export interface Guide {
+  id: string
+  /** 'x' = a vertical line at `pos` px from the left; 'y' = a horizontal line at `pos` px from the top */
+  axis: 'x' | 'y'
+  /** viewport px */
+  pos: number
+}
+
+export interface RulersConfig {
+  enabled: boolean
+  /** follow the cursor with a crosshair + coordinate readout */
+  showCrosshair: boolean
+  color: string
+  guides: Guide[]
+}
+
 // ── The full per-site overlay configuration ───────────────────────────────
 export interface OverlayConfig {
   columns: ColumnGridConfig
@@ -105,10 +122,19 @@ export interface OverlayConfig {
   rows: RowGridConfig
   outlines: OutlineConfig
   inspector: InspectorConfig
+  rulers: RulersConfig
+}
+
+// ── Transient interactive tools (session-scoped, never persisted) ──────────
+export interface ToolsState {
+  /** measure mode: click an element to anchor, hover another to read the gap */
+  measure: boolean
+  /** grid "pick container" mode: next element click snaps the column grid to it */
+  gridSnap: boolean
 }
 
 // ── Panel UI state ────────────────────────────────────────────────────────
-export type PanelTab = 'grid' | 'overlays' | 'settings'
+export type PanelTab = 'grid' | 'overlays' | 'tools' | 'settings'
 
 export interface PanelState {
   open: boolean
@@ -147,6 +173,8 @@ export interface GlobalSettings {
   activePresetId: string | null
   /** user-saved presets (builtins live in defaults.ts, not persisted) */
   customPresets: Preset[]
+  /** recent eyedropper colors (hex), most-recent first, capped */
+  recentColors: string[]
 }
 
 // ── Per-site persisted record (chrome.storage.local key `site:<host>`) ─────

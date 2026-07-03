@@ -106,7 +106,7 @@
   --fs-lg: 16px;
 
   /* Base typography — set explicitly so page inheritance can't leak in. */
-  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'AvemoInter', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: var(--fs-md);
   font-weight: 400;
   font-style: normal;
@@ -589,7 +589,7 @@ button { border: 0; background: none; cursor: pointer; }
   border-radius: 4px;
   background: var(--insp-accent, #3874ff);
   color: #fff;
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: 'AvemoInter', 'Inter', system-ui, sans-serif;
   font-size: 10.5px;
   font-weight: 600;
   line-height: 1.5;
@@ -608,7 +608,7 @@ button { border: 0; background: none; cursor: pointer; }
   backdrop-filter: blur(24px) saturate(180%);
   -webkit-backdrop-filter: blur(24px) saturate(180%);
   color: var(--text-strong, #fff);
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: 'AvemoInter', 'Inter', system-ui, sans-serif;
   font-size: 11px;
   line-height: 1.55;
 }
@@ -629,6 +629,145 @@ button { border: 0; background: none; cursor: pointer; }
   white-space: nowrap;
 }
 
+/* ============================================================================
+   TOOLS — eyedropper swatches, measure, rulers/guides, pinned inspector, breakpoints
+   ============================================================================ */
+
+/* Eyedropper recent colors */
+.avemo-swatches { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.avemo-swatches__item {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-dark);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+.avemo-swatches__item:hover { transform: scale(1.08); }
+
+/* Measure overlay (drawn in the overlay layer) */
+.avemo-measure__box {
+  position: fixed;
+  pointer-events: none;
+  box-sizing: border-box;
+  outline: 1px dashed var(--measure-accent, #3874ff);
+}
+.avemo-measure__box.is-anchor {
+  outline-style: solid;
+  background: color-mix(in srgb, var(--measure-accent, #3874ff) 8%, transparent);
+}
+.avemo-measure__line { position: fixed; pointer-events: none; background: var(--measure-accent, #3874ff); }
+.avemo-measure__label {
+  position: fixed;
+  pointer-events: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--measure-accent, #3874ff);
+  color: #fff;
+  font-family: 'AvemoInter', 'Inter', system-ui, sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rulers + guides (bars/guides opt back into pointer events in the renderer) */
+.avemo-ruler { position: fixed; background: var(--surface-modal); overflow: hidden; box-sizing: border-box; }
+.avemo-ruler--top { top: 0; left: 0; right: 0; height: 20px; border-bottom: 1px solid var(--border-faint); }
+.avemo-ruler--left { top: 0; left: 0; bottom: 0; width: 20px; border-right: 1px solid var(--border-faint); }
+.avemo-ruler-corner {
+  position: fixed; top: 0; left: 0; width: 20px; height: 20px;
+  background: var(--surface-modal);
+  border-right: 1px solid var(--border-faint);
+  border-bottom: 1px solid var(--border-faint);
+}
+.avemo-ruler__tick { position: absolute; background: var(--border-dark); }
+.avemo-ruler__label {
+  position: absolute;
+  font-family: 'AvemoInter', 'Inter', system-ui, sans-serif;
+  font-size: 9px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.avemo-crosshair-x, .avemo-crosshair-y {
+  position: fixed;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--ruler-accent, #3874ff) 55%, transparent);
+}
+.avemo-crosshair-x { top: 0; bottom: 0; width: 1px; }
+.avemo-crosshair-y { left: 0; right: 0; height: 1px; }
+.avemo-coord {
+  position: fixed;
+  pointer-events: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ruler-accent, #3874ff);
+  color: #fff;
+  font-family: 'AvemoInter', 'Inter', system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.avemo-guide { position: fixed; pointer-events: auto; background: var(--ruler-accent, #ff5c7a); }
+.avemo-guide--x { top: 0; bottom: 0; width: 1px; cursor: ew-resize; }
+.avemo-guide--y { left: 0; right: 0; height: 1px; cursor: ns-resize; }
+.avemo-guide::before { content: ''; position: absolute; } /* widen the hit area */
+.avemo-guide--x::before { top: 0; bottom: 0; left: -4px; width: 9px; }
+.avemo-guide--y::before { left: 0; right: 0; top: -4px; height: 9px; }
+.avemo-guide__label {
+  position: absolute;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--ruler-accent, #ff5c7a);
+  color: #fff;
+  font-family: 'AvemoInter', 'Inter', system-ui, sans-serif;
+  font-size: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Inspector pinned actions (copy) */
+.avemo-insp__tip.is-pinned { pointer-events: auto; }
+.avemo-insp__tip.is-pinned .avemo-insp__tip-chip { cursor: pointer; }
+.avemo-insp__tip.is-pinned .avemo-insp__tip-chip:hover { background: rgba(255, 255, 255, 0.18); }
+.avemo-insp__bar { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.avemo-insp__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  cursor: pointer;
+  font-family: 'AvemoInter', 'Inter', system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 500;
+}
+.avemo-insp__copy:hover { background: rgba(255, 255, 255, 0.2); }
+.avemo-insp__copy.is-done { background: color-mix(in srgb, #22c55e 55%, transparent); }
+
+/* Breakpoint editor (panel) */
+.avemo-bp-list { display: flex; flex-direction: column; gap: var(--space-3); }
+.avemo-bp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border-faint);
+  border-radius: var(--radius-sm);
+}
+.avemo-bp.is-active { border-color: var(--border-dark); background: var(--surface-hover); }
+.avemo-bp__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.avemo-bp__title { font-size: var(--fs-xs); font-weight: 600; color: var(--text-default); }
+.avemo-bp__badge { font-size: var(--fs-xxs); font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
+.avemo-bp__remove { color: var(--text-faint); }
+.avemo-bp__remove:hover { color: var(--text-danger); }
+
 /* ── Forced colors (Windows High Contrast): keep our OWN visualization + state
    colors instead of collapsing to the system palette. Deliberately NOT applied to
    the injected page-outline styles (those must respect the user's preference). ── */
@@ -647,6 +786,15 @@ button { border: 0; background: none; cursor: pointer; }
   .avemo-iconbtn.is-on,
   .avemo-color__swatch,
   .seg-toggle button.on,
+  .avemo-swatches__item,
+  .avemo-measure__box,
+  .avemo-measure__line,
+  .avemo-measure__label,
+  .avemo-crosshair-x,
+  .avemo-crosshair-y,
+  .avemo-coord,
+  .avemo-guide,
+  .avemo-guide__label,
   .avemo-range input[type='range']::-webkit-slider-thumb,
   .avemo-range input[type='range']::-webkit-slider-runnable-track {
     forced-color-adjust: none;
