@@ -611,12 +611,14 @@ button { border: 0; background: none; cursor: pointer; }
   min-width: 150px;
   max-width: 280px;
   padding: 8px 10px;
-  background: var(--glass-bg, rgba(0, 0, 0, 0.92));
+  /* SOLID (near-opaque) background while it tracks the cursor. A backdrop-filter
+     here would re-sample + re-blur the whole page behind the tip on every frame
+     it moves — catastrophic on image-heavy pages. The blur is restored only when
+     the tip is pinned (stationary) below, where it composites once and is free. */
+  background: var(--surface-modal, rgba(0, 0, 0, 0.96));
   border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.12));
   border-radius: 8px;
   box-shadow: 0 8px 28px rgb(0 0 0 / 0.5);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
   color: var(--text-strong, #fff);
   font-family: 'AvemoInter', 'Inter', system-ui, sans-serif;
   font-size: 11px;
@@ -755,7 +757,13 @@ button { border: 0; background: none; cursor: pointer; }
 }
 
 /* Inspector pinned actions (copy) */
-.avemo-insp__tip.is-pinned { pointer-events: auto; }
+/* Pinned = stationary, so the glass blur is affordable again (composited once). */
+.avemo-insp__tip.is-pinned {
+  pointer-events: auto;
+  background: var(--glass-bg, rgba(0, 0, 0, 0.92));
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+}
 .avemo-insp__tip.is-pinned .avemo-insp__tip-chip { cursor: pointer; }
 .avemo-insp__tip.is-pinned .avemo-insp__tip-chip:hover { background: rgba(255, 255, 255, 0.18); }
 .avemo-insp__bar { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }

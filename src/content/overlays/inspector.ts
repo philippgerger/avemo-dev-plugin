@@ -64,6 +64,13 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
   let lastNode: Element | null = null
   let lastSig = ''
   let bands: Bands = { mt: 0, mr: 0, mb: 0, ml: 0, pt: 0, pr: 0, pb: 0, pl: 0, bt: 0, br: 0, bb: 0, bl: 0 }
+  // Tooltip/dim pixel sizes, measured ONCE per content change. The per-frame
+  // geometry phase reuses these instead of reading offsetWidth/Height — reading
+  // them after writing styles forces a synchronous layout of the whole page,
+  // which is what made hovering lag on huge DOMs (Pinterest etc.).
+  let tipW = 0
+  let tipH = 0
+  let dimH = 0
   // Pin: click an element to freeze the readout and make the tooltip interactive.
   let pinned = false
   let pinnedNode: Element | null = null
@@ -212,12 +219,11 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
   }
 
   // ── CONTENT phase — runs only on node/config change ──
-  function renderContent(node: Element, c: InspectorConfig): void {
+  function renderContent(node: Element, c: InspectorConfig, rect: DOMRect): void {
     const boxEl = box, marginEl = marginRing, padEl = padRing, dimEl = dim, tipEl = tip
     if (!boxEl || !marginEl || !padEl || !dimEl || !tipEl) return
 
     const cs = win.getComputedStyle(node)
-    const rect = node.getBoundingClientRect()
     const accent = c.accentColor
 
     bands = {
@@ -341,14 +347,27 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
       bar.appendChild(copyBtn('Copy CSS', cssSnippet(node, cs)))
       tipEl.appendChild(bar)
     }
+
+    // Measure the tooltip/dim once, now — the tooltip's content (and thus size)
+    // only just changed. The geometry phase reuses these so it never forces a
+    // layout while tracking the cursor. (Single forced layout here, on change.)
+    tipEl.style.display = 'block'
+    tipW = tipEl.offsetWidth
+    tipH = tipEl.offsetHeight
+    if (c.showSize) {
+      dimEl.style.display = 'block'
+      dimH = dimEl.offsetHeight
+    } else {
+      dimH = 0
+    }
   }
 
-  // ── GEOMETRY phase — runs every frame (cheap: no getComputedStyle/rebuild) ──
-  function renderGeometry(node: Element, c: InspectorConfig): void {
+  // ── GEOMETRY phase — runs every frame. Pure writes: it takes the already-read
+  // rect and the cached tip/dim sizes, so it never forces a synchronous layout. ──
+  function renderGeometry(c: InspectorConfig, rect: DOMRect): void {
     const boxEl = box, marginEl = marginRing, padEl = padRing, dimEl = dim, tipEl = tip
     if (!boxEl || !marginEl || !padEl || !dimEl || !tipEl) return
 
-    const rect = node.getBoundingClientRect()
     const { mt, mr, mb, ml, bt, br, bb } = bands
     const bl = bands.bl
 
@@ -381,7 +400,7 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
     if (c.showSize) {
       dimEl.style.display = 'block'
       const gap = 4
-      let dimTop = rect.top - dimEl.offsetHeight - gap
+      let dimTop = rect.top - dimH - gap
       if (dimTop < 2) dimTop = rect.bottom + gap
       dimEl.style.left = `${rect.left}px`
       dimEl.style.top = `${dimTop}px`
@@ -392,8 +411,8 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
     // tooltip: anchored beside the element when pinned (stable + clickable), else
     // near the cursor. Both flip at the viewport edges to stay on-screen.
     tipEl.style.display = 'block'
-    const tw = tipEl.offsetWidth
-    const th = tipEl.offsetHeight
+    const tw = tipW
+    const th = tipH
     let tx: number
     let ty: number
     if (pinned) {
@@ -430,13 +449,16 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
     }
     ensureDom()
     const c = cfg
+    // One layout read per frame, shared by both phases (avoids a second
+    // getBoundingClientRect on node-change frames).
+    const rect = node.getBoundingClientRect()
     const sig = sigFor(node, c) + (pinned ? '|pin' : '')
     if (node !== lastNode || sig !== lastSig) {
-      renderContent(node, c)
+      renderContent(node, c, rect)
       lastNode = node
       lastSig = sig
     }
-    renderGeometry(node, c)
+    renderGeometry(c, rect)
   }
 
   function scheduleDraw(): void {
