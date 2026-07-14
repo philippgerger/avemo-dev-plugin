@@ -37,6 +37,7 @@ interface SettingsState {
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null
+let globalSaveTimer: ReturnType<typeof setTimeout> | null = null
 let guideSeq = 0
 
 export const useSettingsStore = defineStore('avemo', {
@@ -116,6 +117,15 @@ export const useSettingsStore = defineStore('avemo', {
     persistGlobal() {
       if (!this.hydrated) return
       void saveGlobal(cloneConfig(this.global))
+    },
+
+    /** Debounced global save — for high-frequency edits like scratchpad typing. */
+    persistGlobalDebounced() {
+      if (!this.hydrated) return
+      if (globalSaveTimer) clearTimeout(globalSaveTimer)
+      globalSaveTimer = setTimeout(() => {
+        void saveGlobal(cloneConfig(this.global))
+      }, 300)
     },
 
     // ── Panel ─────────────────────────────────────────────────────────────
@@ -211,6 +221,12 @@ export const useSettingsStore = defineStore('avemo', {
     clearRecentColors() {
       this.global.recentColors = []
       this.persistGlobal()
+    },
+
+    // ── Scratchpad (a single note, global across sites) ───────────────────
+    setScratch(text: string) {
+      this.global.scratch = text
+      this.persistGlobalDebounced()
     },
 
     // ── Grid snap: match the column grid to a picked element's box ────────

@@ -175,6 +175,8 @@ export interface GlobalSettings {
   customPresets: Preset[]
   /** recent eyedropper colors (hex), most-recent first, capped */
   recentColors: string[]
+  /** free-text scratchpad — a single note shared across all sites */
+  scratch: string
 }
 
 // ── Per-site persisted record (chrome.storage.local key `site:<host>`) ─────

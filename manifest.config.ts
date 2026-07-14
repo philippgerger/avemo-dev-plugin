@@ -43,6 +43,12 @@ export default defineManifest({
 
   permissions: ['storage', 'activeTab', 'scripting'],
 
+  // captureVisibleTab (the full-page screenshot tool) checks specifically for the
+  // `<all_urls>` host permission (or activeTab granted via a gesture) — a
+  // http/https pattern pair does NOT satisfy it. The content script already runs
+  // on every http/https page, so this widens nothing the extension can't reach.
+  host_permissions: ['<all_urls>'],
+
   commands: {
     'toggle-panel': {
       // NB: ⌘⇧G is the browser's built-in "Find previous" on macOS, so it never
