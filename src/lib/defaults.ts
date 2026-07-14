@@ -109,6 +109,7 @@ export const DEFAULT_GLOBAL: GlobalSettings = {
   activePresetId: 'avemo-12',
   customPresets: [],
   recentColors: [],
+  scratch: '',
 }
 
 // Deep clone helper so presets/defaults are never mutated by reference.

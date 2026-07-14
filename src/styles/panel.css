@@ -546,6 +546,7 @@ button { border: 0; background: none; cursor: pointer; }
   font-variant-numeric: tabular-nums;
 }
 .avemo-hint { font-size: var(--fs-xs); color: var(--text-faint); line-height: 1.5; }
+.avemo-hint.is-danger { color: var(--text-danger); }
 .avemo-link {
   color: var(--text-default);
   text-decoration: underline;
@@ -659,6 +660,26 @@ button { border: 0; background: none; cursor: pointer; }
   color: var(--text-faint);
 }
 .avemo-recent__clear { height: 24px; padding: 0 var(--space-3); font-size: var(--fs-xs); }
+.avemo-recent__clear svg { width: 12px; height: 12px; }
+
+/* Scratchpad (Tools tab) — a single global note */
+.avemo-scratch__actions { display: flex; align-items: center; gap: var(--space-2); }
+.avemo-scratchpad {
+  width: 100%;
+  min-height: 108px;
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-strong);
+  background: var(--surface-input);
+  border: 1px solid var(--border-faint);
+  border-radius: var(--control-radius);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  resize: vertical;
+  outline: 0;
+  transition: border-color 120ms ease;
+}
+.avemo-scratchpad:focus { border-color: var(--border-dark); }
+.avemo-scratchpad::placeholder { color: var(--text-faint); }
 
 .avemo-swatches { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .avemo-swatches__item {
