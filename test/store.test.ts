@@ -77,6 +77,22 @@ describe('settings store', () => {
     expect(s2.config.columns.count).toBe(8)
   })
 
+  it('snapColumnsToRect clears responsive mode so the snap takes effect', async () => {
+    const s = useSettingsStore()
+    await s.hydrate('example.com')
+    // In responsive mode resolveColumns ignores margin/maxWidth, so the snap must
+    // turn responsive off or it would silently do nothing.
+    s.patchColumns({ responsive: true })
+    s.setGridSnap(true)
+    s.snapColumnsToRect({ left: 120, width: 960 })
+    expect(s.config.columns.responsive).toBe(false)
+    expect(s.config.columns.enabled).toBe(true)
+    expect(s.config.columns.margin).toBe(120)
+    expect(s.config.columns.maxWidth).toBe(960)
+    expect(s.config.columns.align).toBe('left')
+    expect(s.tools.gridSnap).toBe(false) // snapping exits pick mode
+  })
+
   it('resetSite returns config to defaults', async () => {
     const s = useSettingsStore()
     await s.hydrate('example.com')

@@ -233,6 +233,9 @@ export const useSettingsStore = defineStore('avemo', {
     snapColumnsToRect(rect: { left: number; width: number }) {
       Object.assign(this.config.columns, {
         enabled: true,
+        // Leave responsive mode — resolveColumns ignores margin/maxWidth while
+        // responsive+breakpoints are set, so the snap would otherwise do nothing.
+        responsive: false,
         align: 'left' as const,
         margin: Math.max(0, Math.round(rect.left)),
         maxWidth: Math.max(1, Math.round(rect.width)),

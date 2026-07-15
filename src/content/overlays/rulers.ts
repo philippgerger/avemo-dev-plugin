@@ -150,13 +150,21 @@ export function createRulers(ctx: OverlayContext): { destroy(): void } {
   }
   const onDrag = (e: PointerEvent): void => {
     if (!drag) return
-    store.updateGuide(drag.id, drag.axis === 'x' ? e.clientX : e.clientY)
+    // Position the dragged guide's element directly during the drag. Going through
+    // store.updateGuide on every pointermove would mutate the deep-watched guides
+    // array and re-run renderGuides() (rebuilding *every* guide) plus a debounced
+    // persist on each frame — visibly janky with several guides on the page. We
+    // commit the final position to the store once, on drop.
+    const rec = guideEls.get(drag.id)
+    if (rec) positionGuide(rec, { id: drag.id, axis: drag.axis, pos: Math.round(drag.axis === 'x' ? e.clientX : e.clientY) })
   }
   const onDrop = (e: PointerEvent): void => {
     if (!drag) return
-    const pos = drag.axis === 'x' ? e.clientX : e.clientY
-    if (pos < RULER) store.removeGuide(drag.id) // dropped back on the ruler → delete
+    const { id, axis } = drag
     endDrag()
+    const pos = axis === 'x' ? e.clientX : e.clientY
+    if (pos < RULER) store.removeGuide(id) // dropped back on the ruler → delete
+    else store.updateGuide(id, pos) // single persist for the whole drag
   }
   function endDrag(): void {
     if (!drag) return

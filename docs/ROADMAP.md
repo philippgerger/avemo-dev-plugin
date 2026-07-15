@@ -81,9 +81,12 @@ Grouped by theme, roughly in priority order. ⭐ = high leverage.
   matches. Low effort now, painful later.
 - **Keyboard-first** — full keyboard nav in the panel; command palette (`⌘K`) to
   toggle any overlay.
-- **E2E tests** — a Playwright suite that loads the built extension and drives the
-  panel on a fixture page (the unit tests can't catch shadow-DOM/positioning
-  regressions, which is where our real bugs have been).
+- [x] **E2E tests (started 2026-07-15)** — a Playwright suite (`e2e/`) loads the
+  built extension into a persistent Chromium context and drives it on a served
+  fixture: asserts the shadow-DOM host mounts, the worker→content-script toggle
+  opens the panel, and the column grid injects overlay elements. Run with
+  `pnpm build && pnpm e2e`. Room to grow: measure/rulers drag, inspector readout,
+  screenshot, light-theme parity.
 - **Theme parity** — verify light theme across all new Tools surfaces.
 
 ---
@@ -211,15 +214,21 @@ the key. (Confirm current CWS policy text at publish time.)
 ## 5. Chrome Web Store readiness checklist
 
 ### 5.1 Manifest / technical
-- [ ] **Minimize permissions.** We currently request `storage`, `activeTab`,
-      `scripting`, and broad `http://*/*` + `https://*/*` content-script matches.
-      Broad host permissions trigger deeper review and a scarier install prompt.
-      - Keep broad match (the tool must run everywhere) **but** write a crisp
-        justification for review, and consider an **`optional_host_permissions`**
-        model where the user grants per-site on first use if we want a friendlier
-        prompt.
-      - Drop any permission not strictly used (audit `scripting` — it's used by the
-        service-worker inject fallback; keep only if that path ships).
+- [x] **Permission audit done (2026-07-15).** Every declared permission is used;
+      nothing is over-requested. `tabs` is deliberately *not* declared — the
+      `chrome.tabs.*` calls work under the `<all_urls>` host grant. Justifications
+      for the CWS review notes:
+
+      | Permission | Why it's needed |
+      |---|---|
+      | `storage` | Persist per-site overlay config + panel state in `chrome.storage.local`. Never leaves the device. |
+      | `activeTab` + `scripting` | On toolbar-click / shortcut, inject the content script into a tab that was already open before install/update (`scripting.executeScript` fallback in the service worker). Without it the panel wouldn't open on pre-existing tabs until reload. |
+      | `<all_urls>` host | (a) The overlay content script must run on any page the user inspects; (b) `captureVisibleTab` for the full-page screenshot requires `<all_urls>` or an activeTab gesture — a plain `http/https` match pair does **not** satisfy it. |
+
+      - Broad host access still triggers deeper review + a scarier install prompt.
+        Optional: an **`optional_host_permissions`** model (grant per-site on first
+        use) for a friendlier prompt — deferred; the tool is meant to run
+        everywhere, and the review-notes justification above covers it.
 - [ ] **No remote code.** MV3 forbids remotely-hosted code; confirm nothing is
       `eval`'d or fetched-and-executed. (We bundle Inter locally — good.)
 - [ ] **CSP** clean; the font falls back gracefully on strict-CSP sites (already

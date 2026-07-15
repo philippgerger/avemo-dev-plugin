@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Avemo Dev — E2E fixture</title>
+    <style>
+      body { font-family: system-ui, sans-serif; margin: 0; }
+      header { position: fixed; top: 0; left: 0; right: 0; height: 48px; background: #222; color: #fff; }
+      .wrap { max-width: 960px; margin: 0 auto; padding: 80px 24px 400px; }
+      .card { padding: 24px; border: 1px solid #ccc; margin: 16px 0; }
+      h1 { font-size: 32px; line-height: 1.2; }
+      p { font-size: 16px; color: #333; }
+    </style>
+  </head>
+  <body>
+    <!-- A fixed header so the screenshot fixed-element handling has something to bite. -->
+    <header data-testid="site-header">Fixed header</header>
+    <main class="wrap">
+      <h1 data-testid="hero">Layout under inspection</h1>
+      <p>A deterministic page the extension can draw overlays on and inspect.</p>
+      <section class="card" data-testid="card-a">Card A</section>
+      <section class="card" data-testid="card-b">Card B</section>
+    </main>
+  </body>
+</html>

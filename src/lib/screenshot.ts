@@ -1,4 +1,5 @@
 import { MSG, type CaptureVisibleResponse } from './messaging'
+import { HOST_ID, hideHost } from './host'
 
 // Full-page screenshot: scroll the page one viewport at a time, ask the worker to
 // grab each visible frame (captureVisibleTab), and stitch the tiles onto a single
@@ -27,8 +28,6 @@ const SETTLE = 220
 // Chrome caps a canvas at 16384px per side (and area); scale down to fit if needed.
 const MAX_DIM = 16384
 const MAX_AREA = 16384 * 16384
-
-const HOST_ID = 'avemo-dev-root'
 
 function raf(): Promise<void> {
   return new Promise((r) => requestAnimationFrame(() => r()))
@@ -85,7 +84,6 @@ export async function captureFullPage(
 ): Promise<CaptureResult> {
   const docEl = document.documentElement
   const body = document.body
-  const host = document.getElementById(HOST_ID)
 
   // Remember what we mutate so we can put it all back, even on failure.
   const startX = window.scrollX
@@ -133,9 +131,26 @@ export async function captureFullPage(
   const tiles = [...new Set(offsets)]
   const total = tiles.length
 
-  // Elements pinned with position:fixed repeat in every tile — hide them after the
-  // first screen. Sticky elements are left alone (hiding them can drop content).
+  // Elements pinned with position:fixed repeat in every tile — hide them once we've
+  // scrolled past the first screen. We re-scan on every tile (not just once) so a
+  // nav/cookie-bar that only mounts after scrolling still gets caught instead of
+  // being stamped down the rest of the image. Sticky elements are left alone
+  // (hiding them can drop content). Our own host is skipped — it's hidden
+  // separately per grab.
   const hiddenFixed: { el: HTMLElement; vis: string }[] = []
+  const seenFixed = new Set<HTMLElement>()
+  const hideFixedNow = (): void => {
+    if (!body) return
+    for (const el of Array.from(body.querySelectorAll<HTMLElement>('*'))) {
+      if (seenFixed.has(el)) continue
+      if (el.id === HOST_ID || el.closest(`#${HOST_ID}`)) continue
+      if (getComputedStyle(el).position === 'fixed') {
+        hiddenFixed.push({ el, vis: el.style.visibility })
+        seenFixed.add(el)
+        el.style.visibility = 'hidden'
+      }
+    }
+  }
 
   docEl.style.scrollBehavior = 'auto'
   let lastCapture = 0
@@ -147,15 +162,9 @@ export async function captureFullPage(
       await sleep(SETTLE)
 
       // Once we've scrolled past the first screen, hide fixed elements so a sticky
-      // header/nav isn't stamped down the whole image.
-      if (i === 1 && body) {
-        for (const el of Array.from(body.querySelectorAll<HTMLElement>('*'))) {
-          if (getComputedStyle(el).position === 'fixed') {
-            hiddenFixed.push({ el, vis: el.style.visibility })
-            el.style.visibility = 'hidden'
-          }
-        }
-      }
+      // header/nav isn't stamped down the whole image. Re-scan each tile to catch
+      // ones that mount lazily during scroll.
+      if (i >= 1) hideFixedNow()
 
       // Respect the captureVisibleTab quota.
       const wait = CAPTURE_INTERVAL - (performance.now() - lastCapture)
@@ -163,15 +172,14 @@ export async function captureFullPage(
 
       // Hide our own overlay/panel only for the pixel grab, then restore it so the
       // progress counter stays visible between tiles.
-      const hostVis = host?.style.visibility ?? ''
-      if (host) host.style.visibility = 'hidden'
+      const releaseHost = hideHost()
       await raf()
       await raf()
       let dataUrl: string
       try {
         dataUrl = await grabTile()
       } finally {
-        if (host) host.style.visibility = hostVis
+        releaseHost()
       }
       lastCapture = performance.now()
 
