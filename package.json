@@ -13,7 +13,10 @@
     "icons": "node scripts/gen-icons.mjs",
     "type-check": "vue-tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "e2e": "playwright test",
+    "e2e:build": "vite build && playwright test",
+    "e2e:install": "playwright install chromium"
   },
   "dependencies": {
     "lucide-vue-next": "^0.469.0",
@@ -22,6 +25,7 @@
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.0.0-beta.36",
+    "@playwright/test": "^1.49.1",
     "@types/chrome": "^0.0.287",
     "@vitejs/plugin-vue": "^5.2.1",
     "happy-dom": "^15.11.7",

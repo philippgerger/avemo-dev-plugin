@@ -39,13 +39,30 @@ pnpm dev
 
 then load `dist/` the same way. CRXJS will reload the extension as you edit source files.
 
+## Tests
+
+Unit tests (Vitest + happy-dom):
+
+```bash
+pnpm test
+```
+
+End-to-end tests (Playwright — loads the built extension into Chromium and drives
+the panel/overlays on a served fixture page):
+
+```bash
+pnpm e2e:install   # one-time: download the Chromium build
+pnpm build         # the E2E suite runs against dist/
+pnpm e2e
+```
+
 ## Keyboard shortcuts
 
 ### Toggle the panel
 
 | Action | macOS | Windows / Linux |
 | --- | --- | --- |
-| Toggle Avemo Dev panel | `⌘ ⇧ G` | `Ctrl + Shift + G` |
+| Toggle Avemo Dev panel | `⌘ ⇧ Y` | `Ctrl + Shift + Y` |
 
 Clicking the toolbar icon also toggles the panel. You can rebind the toggle shortcut at `chrome://extensions/shortcuts`.
 

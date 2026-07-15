@@ -1,8 +1,7 @@
 import { effectScope, watch } from 'vue'
 import type { OverlayContext } from './types'
 import { useSettingsStore } from '@/stores/settings'
-
-const HOST_ID = 'avemo-dev-root'
+import { HOST_ID } from '@/lib/host'
 
 function inspectable(node: Element | null): node is Element {
   if (!node) return false
@@ -24,6 +23,9 @@ export function createGridSnap(ctx: OverlayContext): { destroy(): void } {
   let listening = false
   let prevCursor = ''
   let box: HTMLDivElement | null = null
+  let mx = 0
+  let my = 0
+  let raf = 0
 
   function ensureBox(): HTMLDivElement {
     if (!box) {
@@ -35,9 +37,19 @@ export function createGridSnap(ctx: OverlayContext): { destroy(): void } {
     return box
   }
 
+  // Batch the getBoundingClientRect read + style writes into one rAF frame, the
+  // same way measure/inspector do — a raw mousemove can fire >100×/sec, and
+  // reading layout then writing on each event stutters on heavy DOMs.
   const onMove = (e: MouseEvent): void => {
-    const node = doc.elementFromPoint(e.clientX, e.clientY)
+    mx = e.clientX
+    my = e.clientY
+    if (!raf) raf = requestAnimationFrame(draw)
+  }
+
+  function draw(): void {
+    raf = 0
     const b = ensureBox()
+    const node = doc.elementFromPoint(mx, my)
     if (!inspectable(node)) {
       b.style.display = 'none'
       return
@@ -73,6 +85,8 @@ export function createGridSnap(ctx: OverlayContext): { destroy(): void } {
     doc.documentElement.style.cursor = prevCursor
     doc.removeEventListener('mousemove', onMove)
     doc.removeEventListener('click', onClick, { capture: true })
+    if (raf) cancelAnimationFrame(raf)
+    raf = 0
     if (box) box.style.display = 'none'
   }
 

@@ -1,8 +1,7 @@
 import { effectScope, watch } from 'vue'
 import type { OverlayContext } from './types'
 import { useSettingsStore } from '@/stores/settings'
-
-const HOST_ID = 'avemo-dev-root'
+import { HOST_ID } from '@/lib/host'
 
 function inspectable(node: Element | null): node is Element {
   if (!node) return false

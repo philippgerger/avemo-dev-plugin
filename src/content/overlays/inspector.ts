@@ -1,12 +1,12 @@
 import type { InspectorConfig } from '@/lib/types'
 import { rgbToHex } from '@/lib/color'
 import { copyText } from '@/lib/clipboard'
+import { HOST_ID } from '@/lib/host'
 import type { Overlay, OverlayContext } from './types'
 
-// Kept in sync with overlay-root.ts's HOST_ID. Points hit-tested inside our own
-// panel resolve to this host element, so we treat it (and anything under it) as
-// non-inspectable — which conveniently stops us inspecting "through" the panel.
-const HOST_ID = 'avemo-dev-root'
+// Points hit-tested inside our own panel resolve to HOST_ID, so we treat it (and
+// anything under it) as non-inspectable — which conveniently stops us inspecting
+// "through" the panel.
 
 // Box-model band tints (fixed, independent of the accent color).
 const MARGIN_COLOR = 'rgba(246, 178, 107, 0.38)' // orange
@@ -184,21 +184,20 @@ export function createInspector(ctx: OverlayContext): Overlay<InspectorConfig> {
     if (!cfg?.enabled) return
     // Clicks on our own tooltip (copy buttons / chips) are handled there.
     if (tip && e.composedPath().includes(tip)) return
-    const node = doc.elementFromPoint(e.clientX, e.clientY)
-    if (!isInspectable(node)) {
-      if (pinned) unpin()
+    // Already pinned → release the pin and let this click through to the page, so
+    // links/buttons stay usable. Only the click that *creates* a pin is swallowed.
+    if (pinned) {
+      unpin()
       return
     }
+    const node = doc.elementFromPoint(e.clientX, e.clientY)
+    if (!isInspectable(node)) return
     e.preventDefault()
     e.stopPropagation()
-    if (pinned && node === pinnedNode) {
-      unpin()
-    } else {
-      pinned = true
-      pinnedNode = node
-      lastNode = null // force a content rebuild (adds the copy bar)
-      scheduleDraw()
-    }
+    pinned = true
+    pinnedNode = node
+    lastNode = null // force a content rebuild (adds the copy bar)
+    scheduleDraw()
   }
 
   function isInspectable(node: Element | null): node is Element {

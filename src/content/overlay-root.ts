@@ -1,4 +1,5 @@
 import panelCss from '../styles/panel.css?inline'
+import { HOST_ID } from '../lib/host'
 
 // The single host element the whole extension lives in. Everything is inside its
 // (open) shadow root, so the host page can neither restyle our UI nor be styled
@@ -13,7 +14,6 @@ export interface AvemoRoot {
   destroy(): void
 }
 
-const HOST_ID = 'avemo-dev-root'
 const FONTS_ID = 'avemo-fonts'
 
 // Bundled Inter (document-scoped @font-face named 'AvemoInter', so it applies to

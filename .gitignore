@@ -4,3 +4,11 @@ dist
 *.log
 .vite
 stats.html
+
+# Playwright E2E artifacts
+test-results
+playwright-report
+.playwright
+
+# Local Claude Code session data
+.claude
