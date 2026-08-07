@@ -1,5 +1,10 @@
 # Avemo Dev
 
+[![CI](https://github.com/philippgerger/avemo-dev-plugin/actions/workflows/ci.yml/badge.svg)](https://github.com/philippgerger/avemo-dev-plugin/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+[![Manifest V3](https://img.shields.io/badge/Chrome-Manifest%20V3-4285F4?logo=googlechrome&logoColor=white)](https://developer.chrome.com/docs/extensions/mv3/intro/)
+[![Built with Vue](https://img.shields.io/badge/Vue-3-42b883?logo=vuedotjs&logoColor=white)](https://vuejs.org/)
+
 A Figma-style grid & layout debugging overlay for the browser, styled like the avemo apps.
 
 Avemo Dev drops a set of design-precision overlays on top of any web page — column grids, baseline grids, row bands, element outlines, and a live hover inspector — driven from a floating, avemo-styled control panel. The entire UI lives inside a Shadow DOM, so the extension's markup and design tokens never leak into (or get restyled by) the page you're inspecting.
@@ -101,3 +106,37 @@ Save your own configurations as custom presets, which persist across sessions.
 - **TypeScript** (strict mode) throughout
 
 Built as a Manifest V3 extension: a content script injects the panel and overlays into a Shadow DOM, while a background service worker translates the keyboard command / toolbar-icon click into a toggle message for the active tab.
+
+## Project structure
+
+```
+src/
+├─ background/        # MV3 service worker (toggles the panel)
+├─ content/           # content script + Shadow-DOM host
+│  └─ overlays/       # grid, baseline, row, outlines, inspector, tools renderers
+├─ ui/                # Vue panel (sections + components)
+├─ stores/            # Pinia store — the config contract the UI drives
+├─ lib/               # framework-agnostic helpers (color, grid math, storage, …)
+└─ styles/            # panel.css — the avemo OKLCH token system
+```
+
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for a fuller tour and the development workflow.
+
+## Privacy
+
+Avemo Dev runs entirely on your device. It reads the DOM of the page you're
+inspecting **only to draw overlays and the inspector readout** — no page content
+is ever transmitted anywhere. Overlay configuration and panel state are stored
+locally in `chrome.storage.local`. All code and assets (including the Inter font)
+are bundled with the extension; nothing is fetched and executed at runtime, per
+Manifest V3 requirements. See [SECURITY.md](./SECURITY.md) for details.
+
+## Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](./CONTRIBUTING.md) for
+setup, project conventions, and the pull-request checklist. Bug reports and
+feature requests go through the [issue templates](https://github.com/philippgerger/avemo-dev-plugin/issues/new/choose).
+
+## License
+
+[MIT](./LICENSE) © Philipp Gerger

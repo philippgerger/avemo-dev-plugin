@@ -4,7 +4,29 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "packageManager": "pnpm@10.13.1",
   "description": "Avemo Dev — a Figma-style grid & layout debugging overlay for the browser, styled like the avemo apps.",
+  "license": "MIT",
+  "author": "Philipp Gerger",
+  "homepage": "https://github.com/philippgerger/avemo-dev-plugin#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/philippgerger/avemo-dev-plugin.git"
+  },
+  "bugs": {
+    "url": "https://github.com/philippgerger/avemo-dev-plugin/issues"
+  },
+  "keywords": [
+    "chrome-extension",
+    "manifest-v3",
+    "grid-overlay",
+    "design-tools",
+    "css-inspector",
+    "layout-debugging",
+    "vue",
+    "vite",
+    "figma"
+  ],
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
