@@ -6,7 +6,7 @@ If you discover a security issue in Avemo Dev, please **do not open a public
 issue**. Instead, report it privately:
 
 - Use GitHub's [private vulnerability reporting](https://github.com/philippgerger/avemo-dev-plugin/security/advisories/new), or
-- Email **philippgerger44@gmail.com** with the details.
+- Email **philipp@avemostudio.com** with the details.
 
 Please include:
 
