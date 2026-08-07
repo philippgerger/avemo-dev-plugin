@@ -106,7 +106,7 @@
   --fs-lg: 16px;
 
   /* Base typography — set explicitly so page inheritance can't leak in. */
-  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'AvemoInter', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: var(--fs-md);
   font-weight: 400;
   font-style: normal;
@@ -228,6 +228,8 @@ button { border: 0; background: none; cursor: pointer; }
 }
 .avemo-iconbtn:hover { color: var(--text-strong); background: var(--surface-hover); }
 .avemo-iconbtn.is-on { color: var(--accent); background: var(--surface-active); }
+/* Close is destructive — flip it red on hover. */
+.avemo-iconbtn.is-close:hover { color: #fff; background: var(--surface-danger); }
 .avemo-iconbtn svg { width: 15px; height: 15px; }
 
 /* Tabs (segmented) */
@@ -544,6 +546,15 @@ button { border: 0; background: none; cursor: pointer; }
   font-variant-numeric: tabular-nums;
 }
 .avemo-hint { font-size: var(--fs-xs); color: var(--text-faint); line-height: 1.5; }
+.avemo-hint.is-danger { color: var(--text-danger); }
+.avemo-link {
+  color: var(--text-default);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: var(--border-dark);
+  transition: color 120ms ease, text-decoration-color 120ms ease;
+}
+.avemo-link:hover { color: var(--text-strong); text-decoration-color: currentColor; }
 .avemo-empty { padding: var(--space-8) var(--space-5); text-align: center; color: var(--text-faint); font-size: var(--fs-sm); }
 .avemo-chip {
   display: inline-flex;
@@ -589,7 +600,7 @@ button { border: 0; background: none; cursor: pointer; }
   border-radius: 4px;
   background: var(--insp-accent, #3874ff);
   color: #fff;
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: 'AvemoInter', 'Inter', system-ui, sans-serif;
   font-size: 10.5px;
   font-weight: 600;
   line-height: 1.5;
@@ -601,14 +612,16 @@ button { border: 0; background: none; cursor: pointer; }
   min-width: 150px;
   max-width: 280px;
   padding: 8px 10px;
-  background: var(--glass-bg, rgba(0, 0, 0, 0.92));
+  /* SOLID (near-opaque) background while it tracks the cursor. A backdrop-filter
+     here would re-sample + re-blur the whole page behind the tip on every frame
+     it moves — catastrophic on image-heavy pages. The blur is restored only when
+     the tip is pinned (stationary) below, where it composites once and is free. */
+  background: var(--surface-modal, rgba(0, 0, 0, 0.96));
   border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.12));
   border-radius: 8px;
   box-shadow: 0 8px 28px rgb(0 0 0 / 0.5);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
   color: var(--text-strong, #fff);
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: 'AvemoInter', 'Inter', system-ui, sans-serif;
   font-size: 11px;
   line-height: 1.55;
 }
@@ -629,6 +642,274 @@ button { border: 0; background: none; cursor: pointer; }
   white-space: nowrap;
 }
 
+/* ============================================================================
+   TOOLS — eyedropper swatches, measure, rulers/guides, pinned inspector, breakpoints
+   ============================================================================ */
+
+/* Eyedropper recent colors */
+/* Color tools (Tools tab) — stacked with breathing room between the pick
+   button, hint, and the recent-colors block. */
+.avemo-color-tools { display: flex; flex-direction: column; gap: var(--space-5); margin-top: var(--space-2); }
+.avemo-recent { display: flex; flex-direction: column; gap: var(--space-3); }
+.avemo-recent__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.avemo-recent__label {
+  font-size: var(--fs-xxs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
+.avemo-recent__clear { height: 24px; padding: 0 var(--space-3); font-size: var(--fs-xs); }
+.avemo-recent__clear svg { width: 12px; height: 12px; }
+
+/* Scratchpad (Tools tab) — a single global note */
+.avemo-scratch__actions { display: flex; align-items: center; gap: var(--space-2); }
+.avemo-scratchpad {
+  width: 100%;
+  min-height: 108px;
+  padding: var(--space-3) var(--space-4);
+  color: var(--text-strong);
+  background: var(--surface-input);
+  border: 1px solid var(--border-faint);
+  border-radius: var(--control-radius);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  resize: vertical;
+  outline: 0;
+  transition: border-color 120ms ease;
+}
+.avemo-scratchpad:focus { border-color: var(--border-dark); }
+.avemo-scratchpad::placeholder { color: var(--text-faint); }
+
+.avemo-swatches { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.avemo-swatches__item {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border-dark);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+.avemo-swatches__item:hover { transform: scale(1.08); }
+
+/* Measure overlay (drawn in the overlay layer) */
+.avemo-measure__box {
+  position: fixed;
+  pointer-events: none;
+  box-sizing: border-box;
+  outline: 1px dashed var(--measure-accent, #3874ff);
+}
+.avemo-measure__box.is-anchor {
+  outline-style: solid;
+  background: color-mix(in srgb, var(--measure-accent, #3874ff) 8%, transparent);
+}
+.avemo-measure__line { position: fixed; pointer-events: none; background: var(--measure-accent, #3874ff); }
+.avemo-measure__label {
+  position: fixed;
+  pointer-events: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--measure-accent, #3874ff);
+  color: #fff;
+  font-family: 'AvemoInter', 'Inter', system-ui, sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Rulers + guides (bars/guides opt back into pointer events in the renderer) */
+.avemo-ruler { position: fixed; background: var(--surface-modal); overflow: hidden; box-sizing: border-box; }
+.avemo-ruler--top { top: 0; left: 0; right: 0; height: 20px; border-bottom: 1px solid var(--border-faint); }
+.avemo-ruler--left { top: 0; left: 0; bottom: 0; width: 20px; border-right: 1px solid var(--border-faint); }
+.avemo-ruler-corner {
+  position: fixed; top: 0; left: 0; width: 20px; height: 20px;
+  background: var(--surface-modal);
+  border-right: 1px solid var(--border-faint);
+  border-bottom: 1px solid var(--border-faint);
+}
+.avemo-ruler__tick { position: absolute; background: var(--border-dark); }
+.avemo-ruler__label {
+  position: absolute;
+  font-family: 'AvemoInter', 'Inter', system-ui, sans-serif;
+  font-size: 9px;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+.avemo-crosshair-x, .avemo-crosshair-y {
+  position: fixed;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--ruler-accent, #3874ff) 55%, transparent);
+}
+.avemo-crosshair-x { top: 0; bottom: 0; width: 1px; }
+.avemo-crosshair-y { left: 0; right: 0; height: 1px; }
+.avemo-coord {
+  position: fixed;
+  pointer-events: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--ruler-accent, #3874ff);
+  color: #fff;
+  font-family: 'AvemoInter', 'Inter', system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.avemo-guide { position: fixed; pointer-events: auto; background: var(--ruler-accent, #ff5c7a); }
+.avemo-guide--x { top: 0; bottom: 0; width: 1px; cursor: ew-resize; }
+.avemo-guide--y { left: 0; right: 0; height: 1px; cursor: ns-resize; }
+.avemo-guide::before { content: ''; position: absolute; } /* widen the hit area */
+.avemo-guide--x::before { top: 0; bottom: 0; left: -4px; width: 9px; }
+.avemo-guide--y::before { left: 0; right: 0; top: -4px; height: 9px; }
+.avemo-guide__label {
+  position: absolute;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--ruler-accent, #ff5c7a);
+  color: #fff;
+  font-family: 'AvemoInter', 'Inter', system-ui, sans-serif;
+  font-size: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Inspector pinned actions (copy) */
+/* Pinned = stationary, so the glass blur is affordable again (composited once). */
+.avemo-insp__tip.is-pinned {
+  pointer-events: auto;
+  background: var(--glass-bg, rgba(0, 0, 0, 0.92));
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+}
+.avemo-insp__tip.is-pinned .avemo-insp__tip-chip { cursor: pointer; }
+.avemo-insp__tip.is-pinned .avemo-insp__tip-chip:hover { background: rgba(255, 255, 255, 0.18); }
+.avemo-insp__bar { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.avemo-insp__copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  cursor: pointer;
+  font-family: 'AvemoInter', 'Inter', system-ui, sans-serif;
+  font-size: 10px;
+  font-weight: 500;
+}
+.avemo-insp__copy:hover { background: rgba(255, 255, 255, 0.2); }
+.avemo-insp__copy.is-done { background: color-mix(in srgb, #22c55e 55%, transparent); }
+
+/* Breakpoint editor (panel) */
+.avemo-bp-list { display: flex; flex-direction: column; gap: var(--space-3); }
+.avemo-bp {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border-faint);
+  border-radius: var(--radius-sm);
+}
+.avemo-bp.is-active { border-color: var(--border-dark); background: var(--surface-hover); }
+.avemo-bp__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.avemo-bp__title { font-size: var(--fs-xs); font-weight: 600; color: var(--text-default); }
+.avemo-bp__badge { font-size: var(--fs-xxs); font-weight: 600; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
+.avemo-bp__remove { color: var(--text-faint); }
+.avemo-bp__remove:hover { color: var(--text-danger); }
+
+/* ── Preset cards — a pressable grid of mini previews (see PresetThumb.vue),
+   modelled on avemo-crm's theme cards. Replaces the old preset dropdown. ── */
+.avemo-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-3);
+}
+.avemo-preset-cardwrap { position: relative; display: flex; min-width: 0; }
+.avemo-preset-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  background: var(--surface-input);
+  border: 1px solid var(--border-faint);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 120ms ease, background-color 120ms ease, transform 120ms ease;
+}
+.avemo-preset-card:hover { border-color: var(--border-subtle); background: var(--surface-hover); }
+.avemo-preset-card.is-active { border-color: var(--accent); background: var(--surface-hover); }
+
+.avemo-preset-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+.avemo-preset-card__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-default);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.avemo-preset-card.is-active .avemo-preset-card__name { color: var(--text-strong); }
+.avemo-preset-card__check { flex: 0 0 auto; color: var(--accent); }
+
+/* Custom presets carry a hover-reveal delete badge in the corner. */
+.avemo-preset-card__del {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: #fff;
+  background: var(--surface-danger);
+  border: 2px solid var(--surface-modal);
+  border-radius: var(--pill-radius);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 120ms ease, transform 120ms ease, background-color 120ms ease;
+}
+.avemo-preset-card__del:hover { background: var(--surface-danger-hover); transform: scale(1.12); }
+.avemo-preset-cardwrap:hover .avemo-preset-card__del,
+.avemo-preset-card__del:focus-visible { opacity: 1; }
+
+/* Mini preview canvas — layered baseline/row gradients + column bars. */
+.avemo-preset-thumb {
+  position: relative;
+  display: block;
+  height: 52px;
+  background: var(--surface-app); /* adapts: dark canvas in dark theme, light in light */
+  border-bottom: 1px solid var(--border-faint);
+  overflow: hidden;
+}
+.avemo-preset-thumb__layer { position: absolute; inset: 0; }
+.avemo-preset-thumb__cols {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+.avemo-preset-thumb__bars { display: flex; flex: 0 1 auto; width: 100%; min-width: 0; }
+.avemo-preset-thumb__bar { flex: 1 1 0; min-width: 0; }
+
 /* ── Forced colors (Windows High Contrast): keep our OWN visualization + state
    colors instead of collapsing to the system palette. Deliberately NOT applied to
    the injected page-outline styles (those must respect the user's preference). ── */
@@ -647,6 +928,20 @@ button { border: 0; background: none; cursor: pointer; }
   .avemo-iconbtn.is-on,
   .avemo-color__swatch,
   .seg-toggle button.on,
+  .avemo-swatches__item,
+  .avemo-preset-thumb,
+  .avemo-preset-thumb__layer,
+  .avemo-preset-thumb__bar,
+  .avemo-preset-card__check,
+  .avemo-preset-card__del,
+  .avemo-measure__box,
+  .avemo-measure__line,
+  .avemo-measure__label,
+  .avemo-crosshair-x,
+  .avemo-crosshair-y,
+  .avemo-coord,
+  .avemo-guide,
+  .avemo-guide__label,
   .avemo-range input[type='range']::-webkit-slider-thumb,
   .avemo-range input[type='range']::-webkit-slider-runnable-track {
     forced-color-adjust: none;

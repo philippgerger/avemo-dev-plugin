@@ -20,7 +20,7 @@ export default defineManifest({
   // No popup — clicking the toolbar icon toggles the in-page panel (handled in
   // the background worker via chrome.action.onClicked).
   action: {
-    default_title: 'Avemo Dev — toggle panel (⌘⇧G)',
+    default_title: 'Avemo Dev — toggle panel (⌘⇧Y)',
     default_icon: {
       16: 'icons/icon-16.png',
       32: 'icons/icon-32.png',
@@ -43,10 +43,29 @@ export default defineManifest({
 
   permissions: ['storage', 'activeTab', 'scripting'],
 
+  // captureVisibleTab (the full-page screenshot tool) checks specifically for the
+  // `<all_urls>` host permission (or activeTab granted via a gesture) — a
+  // http/https pattern pair does NOT satisfy it. The content script already runs
+  // on every http/https page, so this widens nothing the extension can't reach.
+  host_permissions: ['<all_urls>'],
+
   commands: {
     'toggle-panel': {
-      suggested_key: { default: 'Ctrl+Shift+G', mac: 'Command+Shift+G' },
+      // NB: ⌘⇧G is the browser's built-in "Find previous" on macOS, so it never
+      // reached the extension — ⌘⇧Y / Ctrl⇧Y is conflict-free (rebindable at
+      // chrome://extensions/shortcuts).
+      suggested_key: { default: 'Ctrl+Shift+Y', mac: 'Command+Shift+Y' },
       description: 'Toggle the Avemo Dev panel',
     },
   },
+
+  // The bundled Inter woff2 files, referenced by the injected @font-face via
+  // chrome.runtime.getURL. (On ultra-strict-CSP sites the font may be blocked and
+  // gracefully falls back to system-ui.)
+  web_accessible_resources: [
+    {
+      resources: ['fonts/*.woff2'],
+      matches: ['http://*/*', 'https://*/*'],
+    },
+  ],
 })

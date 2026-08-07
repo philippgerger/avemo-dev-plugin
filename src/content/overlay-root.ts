@@ -1,4 +1,5 @@
 import panelCss from '../styles/panel.css?inline'
+import { HOST_ID } from '../lib/host'
 
 // The single host element the whole extension lives in. Everything is inside its
 // (open) shadow root, so the host page can neither restyle our UI nor be styled
@@ -13,9 +14,26 @@ export interface AvemoRoot {
   destroy(): void
 }
 
-const HOST_ID = 'avemo-dev-root'
+const FONTS_ID = 'avemo-fonts'
+
+// Bundled Inter (document-scoped @font-face named 'AvemoInter', so it applies to
+// our shadow tree too without clobbering the page's own 'Inter'). Loaded from the
+// extension's web-accessible fonts; falls back to system-ui if blocked by CSP.
+function injectFonts(doc: Document): void {
+  if (doc.getElementById(FONTS_ID)) return
+  if (typeof chrome === 'undefined' || !chrome.runtime?.getURL) return
+  const face = (w: number) =>
+    `@font-face{font-family:'AvemoInter';font-style:normal;font-weight:${w};` +
+    `font-display:swap;src:url('${chrome.runtime.getURL(`fonts/inter-${w}.woff2`)}') format('woff2');}`
+  const style = doc.createElement('style')
+  style.id = FONTS_ID
+  style.textContent = [400, 500, 600].map(face).join('')
+  ;(doc.head ?? doc.documentElement).appendChild(style)
+}
 
 export function createAvemoRoot(doc: Document = document): AvemoRoot {
+  injectFonts(doc)
+
   // Reuse if a previous instance exists (e.g. HMR / double-inject).
   const existing = doc.getElementById(HOST_ID)
   if (existing) existing.remove()

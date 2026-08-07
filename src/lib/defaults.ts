@@ -4,6 +4,7 @@ import type {
   GlobalSettings,
   Keymap,
   Preset,
+  ToolsState,
 } from './types'
 
 // Avemo brand-ish overlay colors.
@@ -69,6 +70,18 @@ export const DEFAULT_CONFIG: OverlayConfig = {
     showAllClasses: false,
     accentColor: COLORS.inspector,
   },
+  rulers: {
+    enabled: false,
+    showCrosshair: true,
+    color: COLORS.inspector,
+    guides: [],
+  },
+}
+
+// Transient interactive tools — reset every load, never persisted.
+export const DEFAULT_TOOLS: ToolsState = {
+  measure: false,
+  gridSnap: false,
 }
 
 // ── Default panel state ───────────────────────────────────────────────────
@@ -95,6 +108,8 @@ export const DEFAULT_GLOBAL: GlobalSettings = {
   keymap: { ...DEFAULT_KEYMAP },
   activePresetId: 'avemo-12',
   customPresets: [],
+  recentColors: [],
+  scratch: '',
 }
 
 // Deep clone helper so presets/defaults are never mutated by reference.

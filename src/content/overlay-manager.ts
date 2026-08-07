@@ -5,6 +5,9 @@ import { createBaselineGrid } from './overlays/baseline-grid'
 import { createRowGrid } from './overlays/row-grid'
 import { createOutlines } from './overlays/outlines'
 import { createInspector } from './overlays/inspector'
+import { createMeasure } from './overlays/measure'
+import { createRulers } from './overlays/rulers'
+import { createGridSnap } from './overlays/grid-snap'
 import { useSettingsStore } from '@/stores/settings'
 
 // Wires the reactive store to the plain-JS overlay renderers. Each renderer is
@@ -22,6 +25,13 @@ export function createOverlayManager(ctx: OverlayContext): OverlayManager {
   const rows = createRowGrid(ctx)
   const outlines = createOutlines(ctx)
   const inspector = createInspector(ctx)
+
+  // Interactive, store-coupled renderers. They subscribe to the store themselves
+  // (reactive tool/config state) and manage their own DOM + listeners, so the
+  // manager just owns their lifetime.
+  const measure = createMeasure(ctx)
+  const rulers = createRulers(ctx)
+  const gridSnap = createGridSnap(ctx)
 
   const scope = effectScope(true)
   scope.run(() => {
@@ -49,6 +59,9 @@ export function createOverlayManager(ctx: OverlayContext): OverlayManager {
       rows.destroy()
       outlines.destroy()
       inspector.destroy()
+      measure.destroy()
+      rulers.destroy()
+      gridSnap.destroy()
     },
   }
 }

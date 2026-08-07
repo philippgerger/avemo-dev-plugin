@@ -5,6 +5,7 @@ import { useSettingsStore } from '@/stores/settings'
 import { clamp } from '@/lib/color'
 import GridSection from './sections/GridSection.vue'
 import OverlaysSection from './sections/OverlaysSection.vue'
+import ToolsSection from './sections/ToolsSection.vue'
 import SettingsSection from './sections/SettingsSection.vue'
 
 const store = useSettingsStore()
@@ -126,7 +127,7 @@ function onPointerUp(e: PointerEvent) {
         </button>
         <button
           type="button"
-          class="avemo-iconbtn"
+          class="avemo-iconbtn is-close"
           title="Close"
           @click="store.togglePanel(false)"
         >
@@ -154,6 +155,13 @@ function onPointerUp(e: PointerEvent) {
           </button>
           <button
             type="button"
+            :class="{ on: store.panel.activeTab === 'tools' }"
+            @click="store.setTab('tools')"
+          >
+            Tools
+          </button>
+          <button
+            type="button"
             :class="{ on: store.panel.activeTab === 'settings' }"
             @click="store.setTab('settings')"
           >
@@ -165,6 +173,7 @@ function onPointerUp(e: PointerEvent) {
       <div class="avemo-panel__body">
         <GridSection v-if="store.panel.activeTab === 'grid'" />
         <OverlaysSection v-else-if="store.panel.activeTab === 'overlays'" />
+        <ToolsSection v-else-if="store.panel.activeTab === 'tools'" />
         <SettingsSection v-else />
       </div>
     </template>

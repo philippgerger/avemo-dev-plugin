@@ -12,12 +12,15 @@ import type {
   RowGridConfig,
   OutlineConfig,
   InspectorConfig,
+  RulersConfig,
+  ToolsState,
   SiteRecord,
 } from '@/lib/types'
 import {
   DEFAULT_CONFIG,
   DEFAULT_PANEL,
   DEFAULT_GLOBAL,
+  DEFAULT_TOOLS,
   BUILTIN_PRESETS,
   cloneConfig,
 } from '@/lib/defaults'
@@ -27,17 +30,22 @@ interface SettingsState {
   config: OverlayConfig
   panel: PanelState
   global: GlobalSettings
+  /** transient interactive tools — never persisted, reset each load */
+  tools: ToolsState
   host: string
   hydrated: boolean
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null
+let globalSaveTimer: ReturnType<typeof setTimeout> | null = null
+let guideSeq = 0
 
 export const useSettingsStore = defineStore('avemo', {
   state: (): SettingsState => ({
     config: cloneConfig(DEFAULT_CONFIG),
     panel: cloneConfig(DEFAULT_PANEL),
     global: cloneConfig(DEFAULT_GLOBAL),
+    tools: cloneConfig(DEFAULT_TOOLS),
     host: '',
     hydrated: false,
   }),
@@ -54,6 +62,7 @@ export const useSettingsStore = defineStore('avemo', {
         c.baseline.enabled ||
         c.rows.enabled ||
         c.inspector.enabled ||
+        c.rulers.enabled ||
         c.outlines.containers ||
         c.outlines.text ||
         c.outlines.all
@@ -66,6 +75,7 @@ export const useSettingsStore = defineStore('avemo', {
       if (c.baseline.enabled) n++
       if (c.rows.enabled) n++
       if (c.inspector.enabled) n++
+      if (c.rulers.enabled) n++
       if (c.outlines.containers || c.outlines.text || c.outlines.all) n++
       return n
     },
@@ -85,6 +95,7 @@ export const useSettingsStore = defineStore('avemo', {
         this.config.rows = { ...cloneConfig(DEFAULT_CONFIG.rows), ...record.config.rows }
         this.config.outlines = { ...cloneConfig(DEFAULT_CONFIG.outlines), ...record.config.outlines }
         this.config.inspector = { ...cloneConfig(DEFAULT_CONFIG.inspector), ...record.config.inspector }
+        this.config.rulers = { ...cloneConfig(DEFAULT_CONFIG.rulers), ...record.config.rulers }
         this.panel = { ...cloneConfig(DEFAULT_PANEL), ...record.panel }
       }
       this.hydrated = true
@@ -106,6 +117,15 @@ export const useSettingsStore = defineStore('avemo', {
     persistGlobal() {
       if (!this.hydrated) return
       void saveGlobal(cloneConfig(this.global))
+    },
+
+    /** Debounced global save — for high-frequency edits like scratchpad typing. */
+    persistGlobalDebounced() {
+      if (!this.hydrated) return
+      if (globalSaveTimer) clearTimeout(globalSaveTimer)
+      globalSaveTimer = setTimeout(() => {
+        void saveGlobal(cloneConfig(this.global))
+      }, 300)
     },
 
     // ── Panel ─────────────────────────────────────────────────────────────
@@ -147,6 +167,80 @@ export const useSettingsStore = defineStore('avemo', {
     },
     patchInspector(patch: Partial<InspectorConfig>) {
       Object.assign(this.config.inspector, patch)
+      this.persist()
+    },
+    patchRulers(patch: Partial<RulersConfig>) {
+      Object.assign(this.config.rulers, patch)
+      this.persist()
+    },
+
+    // ── Guides (persisted per-site inside rulers) ────────────────────────
+    addGuide(axis: 'x' | 'y', pos: number): string {
+      const id = `g-${Date.now().toString(36)}-${guideSeq++}`
+      this.config.rulers.guides.push({ id, axis, pos: Math.round(pos) })
+      this.persist()
+      return id
+    },
+    updateGuide(id: string, pos: number) {
+      const g = this.config.rulers.guides.find((x) => x.id === id)
+      if (g) {
+        g.pos = Math.round(pos)
+        this.persist()
+      }
+    },
+    removeGuide(id: string) {
+      const i = this.config.rulers.guides.findIndex((x) => x.id === id)
+      if (i >= 0) {
+        this.config.rulers.guides.splice(i, 1)
+        this.persist()
+      }
+    },
+    clearGuides() {
+      this.config.rulers.guides = []
+      this.persist()
+    },
+
+    // ── Transient tools (not persisted) ──────────────────────────────────
+    setMeasure(v: boolean) {
+      this.tools.measure = v
+      if (v) this.tools.gridSnap = false
+    },
+    setGridSnap(v: boolean) {
+      this.tools.gridSnap = v
+      if (v) this.tools.measure = false
+    },
+
+    // ── Eyedropper recent colors (global) ────────────────────────────────
+    addRecentColor(hex: string) {
+      const c = hex.toLowerCase()
+      const list = this.global.recentColors.filter((x) => x.toLowerCase() !== c)
+      list.unshift(hex)
+      this.global.recentColors = list.slice(0, 10)
+      this.persistGlobal()
+    },
+    clearRecentColors() {
+      this.global.recentColors = []
+      this.persistGlobal()
+    },
+
+    // ── Scratchpad (a single note, global across sites) ───────────────────
+    setScratch(text: string) {
+      this.global.scratch = text
+      this.persistGlobalDebounced()
+    },
+
+    // ── Grid snap: match the column grid to a picked element's box ────────
+    snapColumnsToRect(rect: { left: number; width: number }) {
+      Object.assign(this.config.columns, {
+        enabled: true,
+        // Leave responsive mode — resolveColumns ignores margin/maxWidth while
+        // responsive+breakpoints are set, so the snap would otherwise do nothing.
+        responsive: false,
+        align: 'left' as const,
+        margin: Math.max(0, Math.round(rect.left)),
+        maxWidth: Math.max(1, Math.round(rect.width)),
+      })
+      this.tools.gridSnap = false
       this.persist()
     },
 
