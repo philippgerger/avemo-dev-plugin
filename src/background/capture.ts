@@ -55,19 +55,22 @@ function progress(tabId: number, done: number, total: number): void {
 
 export async function capturePage(tabId: number, m: CapturePageMessage): Promise<CapturePageResponse> {
   const scale = SCALE
-  const tiles = planTiles(m.height, scale)
+  // A page that scrolls inside a container is captured by making the window as tall as its
+  // content (the debugger resizes the viewport for this capture only).
+  const height = m.fitHeight && m.fitHeight > m.height ? m.fitHeight : m.height
+  const tiles = planTiles(height, scale)
 
   try {
     await attach(tabId)
     // Render at 2x whatever the real screen is, so a normal 1x monitor still gives a
     // sharp file (and sites send their 2x images). width/height 0 keep the window size.
     await chrome.debugger.sendCommand({ tabId }, 'Emulation.setDeviceMetricsOverride', {
-      width: 0,
-      height: 0,
+      width: m.fitHeight ? (m.viewWidth ?? 0) : 0,
+      height: m.fitHeight ? Math.round(height) : 0,
       deviceScaleFactor: scale,
       mobile: false,
     })
-    await new Promise((r) => setTimeout(r, 600)) // let 2x images arrive
+    await new Promise((r) => setTimeout(r, m.fitHeight ? 1000 : 600)) // let 2x images arrive and the layout settle
     for (let i = 0; i < tiles.length; i++) {
       const t = tiles[i]
       const shot = (await chrome.debugger.sendCommand({ tabId }, 'Page.captureScreenshot', {
@@ -87,7 +90,7 @@ export async function capturePage(tabId: number, m: CapturePageMessage): Promise
       ok: true,
       files: tiles.length,
       pixelWidth: Math.round(m.width * scale),
-      pixelHeight: Math.round(m.height * scale),
+      pixelHeight: Math.round(height * scale),
     }
   } catch (e) {
     const text = e instanceof Error ? e.message : String(e)

@@ -14,6 +14,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   for one image as numbered PNG tiles. Nothing is scaled down.
 
 ### Added
+- The full-page screenshot (extension and `capture`) now handles pages that scroll inside a
+  container instead of the document: it makes the window as tall as the content for the
+  capture, so the whole page is saved, not one screen.
+- `capture` writes `contact-sheet.png` (one small preview per site), merges `index.json`
+  across runs, retries a failed site once, and warns when a page is only one screen tall.
 - `capture`, a command line tool for the same job (`cli/`): sharp full-page screenshots
   of any website, batch mode, numbered tiles for very tall pages, and a `capture.json`
   next to each shot. See [cli/README.md](./cli/README.md).

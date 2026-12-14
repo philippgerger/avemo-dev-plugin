@@ -65,6 +65,34 @@ async function scrollThrough(): Promise<void> {
   await sleep(400)
 }
 
+// Some sites keep the document one screen tall and scroll an inner container instead.
+// A normal full-page capture would only see one screen, so find that container.
+function findInnerScroller(): HTMLElement | null {
+  const docH = pageHeight()
+  let best: HTMLElement | null = null
+  for (const el of Array.from(document.body?.querySelectorAll<HTMLElement>('*') ?? [])) {
+    if (el.id === HOST_ID) continue
+    const cs = getComputedStyle(el)
+    if (cs.overflowY !== 'auto' && cs.overflowY !== 'scroll') continue
+    if (el.clientHeight < window.innerHeight * 0.8 || el.clientWidth < window.innerWidth * 0.8) continue
+    if (el.scrollHeight > el.clientHeight + 50 && (!best || el.scrollHeight > best.scrollHeight)) best = el
+  }
+  return best && docH < best.scrollHeight - 50 ? best : null
+}
+
+async function scrollInner(el: HTMLElement): Promise<void> {
+  const step = Math.max(200, Math.round(window.innerHeight * 0.75))
+  const started = Date.now()
+  for (let y = 0; y < Math.min(el.scrollHeight, 60_000) && Date.now() - started < 60_000; y += step) {
+    el.scrollTop = y
+    await sleep(140)
+  }
+  el.scrollTop = el.scrollHeight
+  await sleep(300)
+  el.scrollTop = 0
+  await sleep(200)
+}
+
 // Wait for images (capped) and fonts so the shot is the finished page.
 async function waitForAssets(): Promise<void> {
   const cap = <T>(p: Promise<T>, ms: number) => Promise.race([p, sleep(ms)])
@@ -139,6 +167,8 @@ export async function captureFullPage(
   try {
     docEl.style.scrollBehavior = 'auto'
     await scrollThrough()
+    const inner = findInnerScroller()
+    if (inner) await scrollInner(inner)
     await waitForAssets()
     window.scrollTo(0, 0)
     await sleep(400)
@@ -157,6 +187,7 @@ export async function captureFullPage(
       width,
       height,
       baseName: baseName(),
+      ...(inner ? { fitHeight: Math.min(inner.scrollHeight, 60_000), viewWidth: window.innerWidth } : {}),
     }
     const res = (await chrome.runtime.sendMessage(msg)) as CapturePageResponse | undefined
     if (!res?.ok) return { ok: false, error: res?.error || 'Capture failed.' }

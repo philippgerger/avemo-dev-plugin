@@ -37,6 +37,7 @@ Options
       --keep-fixed         Keep every fixed element as is (default: keep a fixed top
                            header once at the top, hide the rest like chat/cookie bars)
       --no-fit-inner       Do not enlarge the window for pages that scroll inside a container
+      --no-sheet           Do not write contact-sheet.png / .html (a preview of every site)
       --max-page-height <px>  Stop scrolling and cut off at this CSS height (default 80000)
       --urls-file <file>   Text file with one URL per line (# starts a comment)
   -c, --concurrency <n>    Sites captured in parallel (default 1)
@@ -47,7 +48,8 @@ Options
 Output (per site, in <out>/<site>/)
   <site>.png or <site>-01.png, <site>-02.png ...   the image(s)
   capture.json                                     url, title, date, width, scale, tile list
-  <out>/index.json                                 summary of the whole run
+  <out>/index.json                                 summary of the folder (merged across runs)
+  <out>/contact-sheet.png and .html                one small preview per site, to check at a glance
 `
 
 const num = (v, d, name) => {
@@ -77,6 +79,7 @@ const { values: a, positionals } = (() => {
         'hide-fixed': { type: 'boolean' },
         'keep-fixed': { type: 'boolean' },
         'no-fit-inner': { type: 'boolean' },
+        'no-sheet': { type: 'boolean' },
         'max-page-height': { type: 'string' },
         'urls-file': { type: 'string' },
         concurrency: { type: 'string', short: 'c' },
@@ -111,6 +114,7 @@ const opts = {
   hideFixed: !!a['hide-fixed'],
   keepFixed: !!a['keep-fixed'],
   fitInner: !a['no-fit-inner'],
+  sheet: !a['no-sheet'],
   maxPageHeight: Math.round(num(a['max-page-height'], 80000, 'max-page-height')),
   concurrency: Math.max(1, Math.round(num(a.concurrency, 1, 'concurrency'))),
   channel: a.channel,
@@ -395,6 +399,9 @@ async function captureSiteInner(browser, userAgent, { url, slug }) {
       warnings.push(`page is ${pageH} CSS px tall, cut off at ${opts.maxPageHeight} (--max-page-height)`)
       pageH = opts.maxPageHeight
     }
+    if (!innerH && pageH <= opts.viewportHeight + 50) {
+      warnings.push(`page is only one screen tall (${pageH} CSS px). If the real page is longer, try --wait 3000 or a taller --viewport-height`)
+    }
     const title = await page.title()
     const finalUrl = page.url()
 
@@ -445,6 +452,37 @@ async function captureSiteInner(browser, userAgent, { url, slug }) {
   }
 }
 
+// ── Contact sheet ────────────────────────────────────────────────────────────
+// One small preview per site (all tiles stacked, full length), so a bad capture is obvious
+// at a glance. Written as HTML and rendered to PNG with the same browser.
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+async function writeContactSheet(browser, outDir, sites) {
+  if (!sites.length) return
+  const cards = sites
+    .map((x) => {
+      const imgs = x.tiles.map((f) => `<img src="${esc(encodeURI(`${x.slug}/${f}`))}" loading="eager">`).join('')
+      const warn = x.warnings?.length ? `<div class="w">${x.warnings.length} warning${x.warnings.length > 1 ? 's' : ''}</div>` : ''
+      return `<figure><figcaption><b>${esc(x.title || x.slug)}</b><br><span>${esc(x.url)}</span><br><span>${x.pixelWidth} x ${x.pagePixelHeight} px, ${x.tiles.length} image${x.tiles.length > 1 ? 's' : ''}</span>${warn}</figcaption><div class="t">${imgs}</div></figure>`
+    })
+    .join('\n')
+  const html = `<!doctype html><meta charset="utf-8"><title>capture contact sheet</title>
+<style>body{margin:0;padding:24px;background:#222;font:12px/1.35 system-ui,sans-serif;color:#ddd}
+main{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+figure{margin:0;width:220px}figcaption{margin-bottom:8px;word-break:break-all}figcaption span{color:#999;font-size:10px}
+.w{color:#f5a623;font-size:10px;margin-top:2px}.t{background:#fff;line-height:0}.t img{width:220px;display:block}</style>
+<main>${cards}</main>`
+  await writeFile(path.join(outDir, 'contact-sheet.html'), html)
+  const context = await browser.newContext({ viewport: { width: 1640, height: 900 } })
+  try {
+    const page = await context.newPage()
+    await page.goto(`file://${path.join(outDir, 'contact-sheet.html')}`)
+    await page.evaluate(() => Promise.all([...document.images].map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r })))))
+    await page.screenshot({ path: path.join(outDir, 'contact-sheet.png'), fullPage: true, timeout: 120_000 })
+  } finally {
+    await context.close()
+  }
+}
+
 // ── Run ──────────────────────────────────────────────────────────────────────
 let browser
 try {
@@ -465,35 +503,65 @@ async function worker() {
     const i = next++
     const job = jobs[i]
     const t0 = Date.now()
-    try {
-      const r = await captureSite(browser, userAgent, job)
-      results[i] = r
-      const secs = ((Date.now() - t0) / 1000).toFixed(0)
-      const shape = r.singleImage ? '1 image' : `${r.tiles.length} tiles`
-      console.log(`ok   ${job.slug}  ${r.pixelWidth}x${r.pagePixelHeight}  ${shape}  ${secs}s`)
-      for (const w of r.warnings) console.log(`     warning: ${w}`)
-    } catch (e) {
-      results[i] = { ok: false, slug: job.slug, url: job.url, error: String(e.message ?? e).split('\n')[0] }
+    let lastErr
+    // One retry: a flaky load or a browser hiccup should not lose a site.
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const r = await captureSite(browser, userAgent, job)
+        results[i] = r
+        const secs = ((Date.now() - t0) / 1000).toFixed(0)
+        const shape = r.singleImage ? '1 image' : `${r.tiles.length} tiles`
+        console.log(`ok   ${job.slug}  ${r.pixelWidth}x${r.pagePixelHeight}  ${shape}  ${secs}s${attempt > 1 ? '  (second try)' : ''}`)
+        for (const w of r.warnings) console.log(`     warning: ${w}`)
+        lastErr = null
+        break
+      } catch (e) {
+        lastErr = e
+        if (attempt === 1) console.log(`retry ${job.slug}  ${String(e.message ?? e).split('\n')[0]}`)
+      }
+    }
+    if (lastErr) {
+      results[i] = { ok: false, slug: job.slug, url: job.url, error: String(lastErr.message ?? lastErr).split('\n')[0] }
       console.log(`FAIL ${job.slug}  ${results[i].error}`)
     }
   }
 }
 await Promise.all(Array.from({ length: Math.min(opts.concurrency, jobs.length) }, worker))
-await browser.close()
 
+// index.json describes the whole folder: merge this run into what is already there.
+const indexPath = path.join(opts.out, 'index.json')
+let previous = []
+try {
+  previous = JSON.parse(await readFile(indexPath, 'utf8')).sites ?? []
+} catch {
+  /* first run in this folder */
+}
+const entry = (r) =>
+  r.ok
+    ? { ok: true, slug: r.slug, url: r.url, title: r.title, pixelWidth: r.pixelWidth, pagePixelHeight: r.pagePixelHeight, tiles: r.tiles.map((t) => t.file), warnings: r.warnings, capturedAt: r.capturedAt }
+    : { ok: false, slug: r.slug, url: r.url, error: r.error }
+const bySlug = new Map(previous.map((x) => [x.slug, x]))
+for (const r of results) bySlug.set(r.slug, entry(r))
 const summary = {
   tool: `capture ${VERSION}`,
-  date: new Date().toISOString(),
+  updated: new Date().toISOString(),
   out: opts.out,
   viewportWidth: opts.width,
   scale: opts.scale,
-  sites: results.map((r) =>
-    r.ok
-      ? { ok: true, slug: r.slug, url: r.url, title: r.title, pixelWidth: r.pixelWidth, pagePixelHeight: r.pagePixelHeight, tiles: r.tiles.map((t) => t.file) }
-      : { ok: false, slug: r.slug, url: r.url, error: r.error },
-  ),
+  sites: [...bySlug.values()],
 }
-await writeFile(path.join(opts.out, 'index.json'), JSON.stringify(summary, null, 2) + '\n')
+await writeFile(indexPath, JSON.stringify(summary, null, 2) + '\n')
+
+if (opts.sheet) {
+  try {
+    await writeContactSheet(browser, opts.out, summary.sites.filter((x) => x.ok))
+  } catch (e) {
+    console.log(`note: could not write the contact sheet: ${String(e.message ?? e).split('\n')[0]}`)
+  }
+}
+await browser.close()
+
 const failed = results.filter((r) => !r.ok).length
 console.log(`\n${results.length - failed}/${results.length} captured -> ${opts.out}`)
+if (opts.sheet) console.log(`preview: ${path.join(opts.out, 'contact-sheet.png')}`)
 process.exit(failed ? 1 : 0)

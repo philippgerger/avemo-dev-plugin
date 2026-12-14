@@ -29,7 +29,8 @@ with `-c 3`).
 <out>/<site>/<site>.png                  one image, when the page fits
 <out>/<site>/<site>-01.png, -02.png ...  numbered tiles, top to bottom, when it does not
 <out>/<site>/capture.json                url, title, date, width, scale, tile list, warnings
-<out>/index.json                         summary of the whole run
+<out>/index.json                         summary of the folder (merged across runs)
+<out>/contact-sheet.png (and .html)      one small preview per site: check a batch at a glance
 ```
 
 Tiles are cut from the page at full resolution. Nothing is ever scaled down. Laid
@@ -69,5 +70,5 @@ links `capture` into `~/.local/bin`. Run the same command again to update.
 ## Tests
 
 ```bash
-pnpm --dir cli install && pnpm --dir cli test
+pnpm --dir cli install && pnpm --dir cli test   # the end-to-end test needs the browser (./cli/install.sh)
 ```

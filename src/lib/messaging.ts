@@ -18,6 +18,10 @@ export interface CapturePageMessage {
   width: number
   /** full page height in CSS px */
   height: number
+  /** set when the page scrolls inside a container: the full content height in CSS px */
+  fitHeight?: number
+  /** the window's inner width in CSS px (used together with fitHeight) */
+  viewWidth?: number
   /** file name prefix, e.g. "example.com-fullpage-20261214-101500" */
   baseName: string
 }
