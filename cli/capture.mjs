@@ -1,0 +1,451 @@
+#!/usr/bin/env node
+// capture: sharp full-page website screenshots at any page length.
+//
+// Built on Playwright (headless Chromium). Playwright already renders a whole page
+// without stitching; the missing parts this adds are: preparing the page (lazy
+// images, fonts, animations, fixed headers) and cutting very tall pages into
+// numbered tiles at full resolution instead of one oversized (or downscaled) image.
+
+import { parseArgs } from 'node:util'
+import { chromium } from 'playwright-core'
+import { mkdir, writeFile, readFile } from 'node:fs/promises'
+import path from 'node:path'
+import os from 'node:os'
+import { planTiles } from './lib/tiles.mjs'
+
+const VERSION = '0.1.0'
+
+const HELP = `capture ${VERSION}: sharp full-page screenshots, any page length
+
+Usage
+  capture <url...> [--out <dir>] [options]
+  capture --urls-file sites.txt --out ~/Inspiration/batch
+
+Defaults: width 1440 CSS px, scale 2 (files are 2880 px wide), PNG, full page.
+
+Options
+  -o, --out <dir>          Output folder (default ./captures). One subfolder per site.
+  -w, --width <px>         Viewport width in CSS px (default 1440)
+  -s, --scale <n>          Device scale factor (default 2; 1 = normal, 2 = Retina)
+      --max-height <px>    Longest single image in device px (default 16384). Taller
+                           pages are saved as numbered tiles, never downscaled.
+      --viewport-height <px>  Viewport height in CSS px (default 900)
+      --wait <ms>          Extra wait after the page is ready (default 800)
+      --timeout <ms>       Page load timeout (default 45000)
+      --hide <selector>    Hide elements before the shot, e.g. a cookie banner. Repeatable.
+      --hide-fixed         Hide ALL fixed/sticky overlays, headers included
+      --keep-fixed         Keep every fixed element as is (default: keep a fixed top
+                           header once at the top, hide the rest like chat/cookie bars)
+      --max-page-height <px>  Stop scrolling and cut off at this CSS height (default 80000)
+      --urls-file <file>   Text file with one URL per line (# starts a comment)
+  -c, --concurrency <n>    Sites captured in parallel (default 1)
+      --channel <name>     Use an installed browser instead of Playwright's Chromium (e.g. chrome)
+  -h, --help               Show this help
+  -v, --version            Show version
+
+Output (per site, in <out>/<site>/)
+  <site>.png or <site>-01.png, <site>-02.png ...   the image(s)
+  capture.json                                     url, title, date, width, scale, tile list
+  <out>/index.json                                 summary of the whole run
+`
+
+const num = (v, d, name) => {
+  if (v === undefined) return d
+  const n = Number(v)
+  if (!Number.isFinite(n) || n <= 0) fail(`--${name} must be a positive number`)
+  return n
+}
+function fail(msg) {
+  console.error(`capture: ${msg}`)
+  process.exit(2)
+}
+
+const { values: a, positionals } = (() => {
+  try {
+    return parseArgs({
+      allowPositionals: true,
+      options: {
+        out: { type: 'string', short: 'o' },
+        width: { type: 'string', short: 'w' },
+        scale: { type: 'string', short: 's' },
+        'max-height': { type: 'string' },
+        'viewport-height': { type: 'string' },
+        wait: { type: 'string' },
+        timeout: { type: 'string' },
+        hide: { type: 'string', multiple: true },
+        'hide-fixed': { type: 'boolean' },
+        'keep-fixed': { type: 'boolean' },
+        'max-page-height': { type: 'string' },
+        'urls-file': { type: 'string' },
+        concurrency: { type: 'string', short: 'c' },
+        channel: { type: 'string' },
+        help: { type: 'boolean', short: 'h' },
+        version: { type: 'boolean', short: 'v' },
+      },
+    })
+  } catch (e) {
+    fail(e.message + '\nTry: capture --help')
+  }
+})()
+
+if (a.help) {
+  console.log(HELP)
+  process.exit(0)
+}
+if (a.version) {
+  console.log(VERSION)
+  process.exit(0)
+}
+
+const opts = {
+  out: path.resolve((a.out ?? 'captures').replace(/^~(?=\/|$)/, os.homedir())),
+  width: Math.round(num(a.width, 1440, 'width')),
+  scale: num(a.scale, 2, 'scale'),
+  maxHeight: Math.round(num(a['max-height'], 16384, 'max-height')),
+  viewportHeight: Math.round(num(a['viewport-height'], 900, 'viewport-height')),
+  wait: a.wait === undefined ? 800 : Number(a.wait),
+  timeout: num(a.timeout, 45000, 'timeout'),
+  hide: a.hide ?? [],
+  hideFixed: !!a['hide-fixed'],
+  keepFixed: !!a['keep-fixed'],
+  maxPageHeight: Math.round(num(a['max-page-height'], 80000, 'max-page-height')),
+  concurrency: Math.max(1, Math.round(num(a.concurrency, 1, 'concurrency'))),
+  channel: a.channel,
+}
+if (!Number.isFinite(opts.wait) || opts.wait < 0) fail('--wait must be 0 or more')
+if (opts.hideFixed && opts.keepFixed) fail('use either --hide-fixed or --keep-fixed, not both')
+
+// ── URLs ─────────────────────────────────────────────────────────────────────
+function normalizeUrl(raw) {
+  const s = raw.trim()
+  const withProto = /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `${/^(localhost|127\.)/.test(s) ? 'http' : 'https'}://${s}`
+  const u = new URL(withProto)
+  if (!/^https?:$/.test(u.protocol)) throw new Error(`not an http(s) URL: ${raw}`)
+  return u.href
+}
+
+let rawUrls = [...positionals]
+if (a['urls-file']) {
+  const txt = await readFile(path.resolve(a['urls-file']), 'utf8')
+  for (const line of txt.split(/\r?\n/)) {
+    const l = line.replace(/#.*$/, '').trim()
+    if (l) rawUrls.push(l)
+  }
+}
+if (!rawUrls.length) {
+  console.log(HELP)
+  process.exit(2)
+}
+const urls = []
+for (const r of rawUrls) {
+  try {
+    urls.push(normalizeUrl(r))
+  } catch (e) {
+    fail(e.message)
+  }
+}
+
+// One folder name per URL: "example.com" or "example.com-work-case-1". Made unique in a batch.
+function slugFor(url) {
+  const u = new URL(url)
+  const host = u.hostname.replace(/^www\./, '')
+  const p = u.pathname.replace(/\/+$/, '')
+  const raw = p && p !== '' ? `${host}${p}` : host
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80)
+}
+const used = new Map()
+const jobs = urls.map((url) => {
+  let slug = slugFor(url) || 'page'
+  const n = (used.get(slug) ?? 0) + 1
+  used.set(slug, n)
+  if (n > 1) slug = `${slug}-${n}`
+  return { url, slug }
+})
+
+// ── Page preparation (runs in the page) ──────────────────────────────────────
+const FREEZE_CSS = `
+  html { scroll-behavior: auto !important; }
+  *, *::before, *::after { scroll-behavior: auto !important; caret-color: transparent !important; }
+`
+
+// Scroll the whole page in steps so lazy images and scroll-triggered content load.
+async function scrollThrough(page, { viewportHeight, maxPageHeight }) {
+  return page.evaluate(
+    async ({ step, maxH, budgetMs }) => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+      const height = () =>
+        Math.max(
+          document.documentElement.scrollHeight,
+          document.body ? document.body.scrollHeight : 0,
+        )
+      // Lazy images become eager so they load even if the observer is slow.
+      for (const img of document.querySelectorAll('img[loading="lazy"]')) img.loading = 'eager'
+      const start = Date.now()
+      let y = 0
+      while (y < Math.min(height(), maxH) && Date.now() - start < budgetMs) {
+        window.scrollTo({ top: y, behavior: 'instant' })
+        await sleep(140)
+        y += step
+      }
+      window.scrollTo({ top: Math.min(height(), maxH), behavior: 'instant' })
+      await sleep(400)
+      return height()
+    },
+    { step: Math.round(viewportHeight * 0.75), maxH: maxPageHeight, budgetMs: 90_000 },
+  )
+}
+
+// Some sites (smooth-scroll libraries, app-style layouts) keep the document one screen
+// tall and scroll an inner container instead, so a full-page shot only sees that one
+// screen. Detect it so we can warn instead of silently saving a half-empty image.
+async function findInnerScroller(page) {
+  return page.evaluate(() => {
+    const docH = Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)
+    let best = 0
+    for (const el of document.querySelectorAll('body *')) {
+      const cs = getComputedStyle(el)
+      if (cs.overflowY !== 'auto' && cs.overflowY !== 'scroll') continue
+      if (el.clientHeight < innerHeight * 0.8 || el.clientWidth < innerWidth * 0.8) continue
+      if (el.scrollHeight > el.clientHeight * 1.5) best = Math.max(best, el.scrollHeight)
+    }
+    return best && docH < best * 0.7 ? best : 0
+  })
+}
+
+// Wait until every image on the page has loaded (or failed), with a time cap.
+async function waitForImages(page) {
+  await page.evaluate(async () => {
+    const pending = [...document.images]
+      .filter((i) => !i.complete)
+      .map(
+        (i) =>
+          new Promise((r) => {
+            i.addEventListener('load', r, { once: true })
+            i.addEventListener('error', r, { once: true })
+          }),
+      )
+    const cap = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(r, ms))])
+    await cap(Promise.all(pending), 10_000)
+    // decode() can wait forever on some images (never-visible, broken): cap it.
+    await cap(
+      Promise.all([...document.images].map((i) => (i.decode ? i.decode().catch(() => {}) : null))),
+      5_000,
+    )
+  })
+}
+
+// Handle fixed/sticky elements. At scroll 0 a fixed top header is drawn once at the top
+// of the page image (right place). Anything else fixed (cookie bars, chat bubbles,
+// back-to-top buttons, full-screen overlays) would float in the middle of the first
+// screen, so it is hidden. Returns how many elements were hidden.
+async function handleFixed(page, mode) {
+  return page.evaluate((m) => {
+    if (m === 'keep') return 0
+    const vh = window.innerHeight
+    const vw = window.innerWidth
+    let hidden = 0
+    for (const el of document.querySelectorAll('body *')) {
+      const pos = getComputedStyle(el).position
+      if (pos !== 'fixed') continue
+      const r = el.getBoundingClientRect()
+      const isTopBar = r.top <= 8 && r.height <= vh * 0.4 && r.width >= vw * 0.5
+      if (m === 'smart' && isTopBar) continue
+      el.style.setProperty('visibility', 'hidden', 'important')
+      hidden++
+    }
+    return hidden
+  }, mode)
+}
+
+// Stop videos/animated media so tiles from different moments do not disagree.
+async function pauseMedia(page) {
+  await page.evaluate(() => {
+    for (const v of document.querySelectorAll('video')) {
+      try {
+        v.pause()
+      } catch {
+        /* ignore */
+      }
+    }
+  })
+}
+
+// ── One site ─────────────────────────────────────────────────────────────────
+const trace = (slug, msg) => process.env.CAPTURE_DEBUG && console.error(`[${slug}] ${msg}`)
+
+// Never let one stuck site block a batch: give each site a hard time limit.
+async function captureSite(browser, userAgent, job) {
+  const limit = 5 * 60_000
+  let timer
+  const watchdog = new Promise((_, rej) => {
+    timer = setTimeout(() => rej(new Error(`took longer than ${limit / 60_000} minutes, skipped`)), limit)
+  })
+  try {
+    return await Promise.race([captureSiteInner(browser, userAgent, job), watchdog])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function captureSiteInner(browser, userAgent, { url, slug }) {
+  const dir = path.join(opts.out, slug)
+  await mkdir(dir, { recursive: true })
+  const context = await browser.newContext({
+    viewport: { width: opts.width, height: opts.viewportHeight },
+    deviceScaleFactor: opts.scale,
+    reducedMotion: 'reduce',
+    colorScheme: 'light',
+    userAgent,
+    locale: 'en-US',
+  })
+  const warnings = []
+  try {
+    const page = await context.newPage()
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: opts.timeout })
+    await page.waitForLoadState('load', { timeout: opts.timeout }).catch(() => warnings.push('page did not finish loading in time'))
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
+    await page.addStyleTag({ content: FREEZE_CSS })
+
+    trace(slug, 'scroll pass')
+    let pageH = await scrollThrough(page, opts)
+    const innerH = await findInnerScroller(page)
+    if (innerH) {
+      warnings.push(`this page scrolls inside an inner container (about ${innerH} CSS px of content); the image only shows the first screen. Try a taller window, e.g. --viewport-height ${Math.min(innerH, 20000)}`)
+    }
+    trace(slug, 'waiting for images')
+    await waitForImages(page)
+    trace(slug, 'fonts')
+    await page.evaluate(() => document.fonts && document.fonts.ready)
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
+    await page.waitForTimeout(400)
+    await pauseMedia(page)
+
+    // Fixed-element handling after scroll (some only appear once you scroll).
+    const mode = opts.hideFixed ? 'all' : opts.keepFixed ? 'keep' : 'smart'
+    const hiddenFixed = await handleFixed(page, mode)
+    for (const sel of opts.hide) {
+      await page
+        .addStyleTag({ content: `${sel} { visibility: hidden !important; }` })
+        .catch(() => warnings.push(`could not apply --hide ${sel}`))
+    }
+    await page.waitForTimeout(opts.wait)
+
+    trace(slug, 'measure')
+    // Re-measure: reveal animations and lazy content can change the height.
+    pageH = await page.evaluate(() =>
+      Math.max(
+        document.documentElement.scrollHeight,
+        document.body ? document.body.scrollHeight : 0,
+      ),
+    )
+    if (pageH > opts.maxPageHeight) {
+      warnings.push(`page is ${pageH} CSS px tall, cut off at ${opts.maxPageHeight} (--max-page-height)`)
+      pageH = opts.maxPageHeight
+    }
+    const title = await page.title()
+    const finalUrl = page.url()
+
+    const tiles = planTiles(pageH, opts.scale, opts.maxHeight)
+    const single = tiles.length === 1
+    const written = []
+    for (let i = 0; i < tiles.length; i++) {
+      const t = tiles[i]
+      const file = single ? `${slug}.png` : `${slug}-${String(i + 1).padStart(2, '0')}.png`
+      // fullPage + clip: the clip is in page coordinates, so any tile of the page can be cut
+      // at full resolution without scrolling or stitching.
+      trace(slug, `tile ${i + 1}/${tiles.length}`)
+      const buf = await page.screenshot({
+        type: 'png',
+        fullPage: true,
+        clip: { x: 0, y: t.y, width: opts.width, height: t.height },
+        animations: 'disabled',
+        caret: 'hide',
+        timeout: 120_000,
+      })
+      await writeFile(path.join(dir, file), buf)
+      const w = buf.readUInt32BE(16)
+      const h = buf.readUInt32BE(20)
+      written.push({ file, y: t.y, cssHeight: t.height, pixelWidth: w, pixelHeight: h })
+    }
+
+    const meta = {
+      url,
+      finalUrl,
+      title,
+      capturedAt: new Date().toISOString(),
+      viewportWidth: opts.width,
+      scale: opts.scale,
+      pixelWidth: written[0]?.pixelWidth ?? Math.round(opts.width * opts.scale),
+      pageCssHeight: pageH,
+      pagePixelHeight: written.reduce((s, t) => s + t.pixelHeight, 0),
+      singleImage: single,
+      maxImageHeight: opts.maxHeight,
+      fixedElementsHidden: hiddenFixed,
+      warnings,
+      tiles: written,
+      tool: `capture ${VERSION}`,
+    }
+    await writeFile(path.join(dir, 'capture.json'), JSON.stringify(meta, null, 2) + '\n')
+    return { ok: true, slug, dir, ...meta }
+  } finally {
+    await context.close().catch(() => {})
+  }
+}
+
+// ── Run ──────────────────────────────────────────────────────────────────────
+let browser
+try {
+  browser = await chromium.launch({ channel: opts.channel })
+} catch (e) {
+  console.error(`capture: could not start the browser: ${e.message.split('\n')[0]}`)
+  console.error('Fix: run "pnpm exec playwright-core install chromium" in the capture install folder (the installer does this).')
+  process.exit(1)
+}
+const ver = browser.version()
+const userAgent = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${ver} Safari/537.36`
+
+await mkdir(opts.out, { recursive: true })
+const results = new Array(jobs.length)
+let next = 0
+async function worker() {
+  while (next < jobs.length) {
+    const i = next++
+    const job = jobs[i]
+    const t0 = Date.now()
+    try {
+      const r = await captureSite(browser, userAgent, job)
+      results[i] = r
+      const secs = ((Date.now() - t0) / 1000).toFixed(0)
+      const shape = r.singleImage ? '1 image' : `${r.tiles.length} tiles`
+      console.log(`ok   ${job.slug}  ${r.pixelWidth}x${r.pagePixelHeight}  ${shape}  ${secs}s`)
+      for (const w of r.warnings) console.log(`     warning: ${w}`)
+    } catch (e) {
+      results[i] = { ok: false, slug: job.slug, url: job.url, error: String(e.message ?? e).split('\n')[0] }
+      console.log(`FAIL ${job.slug}  ${results[i].error}`)
+    }
+  }
+}
+await Promise.all(Array.from({ length: Math.min(opts.concurrency, jobs.length) }, worker))
+await browser.close()
+
+const summary = {
+  tool: `capture ${VERSION}`,
+  date: new Date().toISOString(),
+  out: opts.out,
+  viewportWidth: opts.width,
+  scale: opts.scale,
+  sites: results.map((r) =>
+    r.ok
+      ? { ok: true, slug: r.slug, url: r.url, title: r.title, pixelWidth: r.pixelWidth, pagePixelHeight: r.pagePixelHeight, tiles: r.tiles.map((t) => t.file) }
+      : { ok: false, slug: r.slug, url: r.url, error: r.error },
+  ),
+}
+await writeFile(path.join(opts.out, 'index.json'), JSON.stringify(summary, null, 2) + '\n')
+const failed = results.filter((r) => !r.ok).length
+console.log(`\n${results.length - failed}/${results.length} captured -> ${opts.out}`)
+process.exit(failed ? 1 : 0)
