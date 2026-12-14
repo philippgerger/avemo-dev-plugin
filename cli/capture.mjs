@@ -36,6 +36,7 @@ Options
       --hide-fixed         Hide ALL fixed/sticky overlays, headers included
       --keep-fixed         Keep every fixed element as is (default: keep a fixed top
                            header once at the top, hide the rest like chat/cookie bars)
+      --no-fit-inner       Do not enlarge the window for pages that scroll inside a container
       --max-page-height <px>  Stop scrolling and cut off at this CSS height (default 80000)
       --urls-file <file>   Text file with one URL per line (# starts a comment)
   -c, --concurrency <n>    Sites captured in parallel (default 1)
@@ -75,6 +76,7 @@ const { values: a, positionals } = (() => {
         hide: { type: 'string', multiple: true },
         'hide-fixed': { type: 'boolean' },
         'keep-fixed': { type: 'boolean' },
+        'no-fit-inner': { type: 'boolean' },
         'max-page-height': { type: 'string' },
         'urls-file': { type: 'string' },
         concurrency: { type: 'string', short: 'c' },
@@ -108,6 +110,7 @@ const opts = {
   hide: a.hide ?? [],
   hideFixed: !!a['hide-fixed'],
   keepFixed: !!a['keep-fixed'],
+  fitInner: !a['no-fit-inner'],
   maxPageHeight: Math.round(num(a['max-page-height'], 80000, 'max-page-height')),
   concurrency: Math.max(1, Math.round(num(a.concurrency, 1, 'concurrency'))),
   channel: a.channel,
@@ -210,10 +213,37 @@ async function findInnerScroller(page) {
       const cs = getComputedStyle(el)
       if (cs.overflowY !== 'auto' && cs.overflowY !== 'scroll') continue
       if (el.clientHeight < innerHeight * 0.8 || el.clientWidth < innerWidth * 0.8) continue
-      if (el.scrollHeight > el.clientHeight * 1.5) best = Math.max(best, el.scrollHeight)
+      if (el.scrollHeight > el.clientHeight + 50) best = Math.max(best, el.scrollHeight)
     }
-    return best && docH < best * 0.7 ? best : 0
+    return best && docH < best - 50 ? best : 0
   })
+}
+
+// Scroll an inner scroll container top to bottom once so its lazy content loads.
+async function scrollInnerOnce(page, { viewportHeight, maxPageHeight }) {
+  await page.evaluate(
+    async ({ step, maxH }) => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+      let best = null
+      for (const el of document.querySelectorAll('body *')) {
+        const cs = getComputedStyle(el)
+        if (cs.overflowY !== 'auto' && cs.overflowY !== 'scroll') continue
+        if (el.clientHeight < innerHeight * 0.8 || el.clientWidth < innerWidth * 0.8) continue
+        if (el.scrollHeight > el.clientHeight + 50 && (!best || el.scrollHeight > best.scrollHeight)) best = el
+      }
+      if (!best) return
+      const start = Date.now()
+      for (let y = 0; y < Math.min(best.scrollHeight, maxH) && Date.now() - start < 60_000; y += step) {
+        best.scrollTop = y
+        await sleep(140)
+      }
+      best.scrollTop = best.scrollHeight
+      await sleep(300)
+      best.scrollTop = 0
+      await sleep(200)
+    },
+    { step: Math.round(viewportHeight * 0.75), maxH: maxPageHeight },
+  )
 }
 
 // Wait until every image on the page has loaded (or failed), with a time cap.
@@ -312,8 +342,26 @@ async function captureSiteInner(browser, userAgent, { url, slug }) {
 
     trace(slug, 'scroll pass')
     let pageH = await scrollThrough(page, opts)
-    const innerH = await findInnerScroller(page)
-    if (innerH) {
+    let innerH = await findInnerScroller(page)
+    if (!innerH && opts.fitInner) {
+      // A page that is only one screen tall may still be loading its inner scroller.
+      const docH = await page.evaluate(() => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0))
+      for (let i = 0; i < 10 && !innerH && docH <= opts.viewportHeight + 50; i++) {
+        await page.waitForTimeout(800)
+        innerH = await findInnerScroller(page)
+      }
+    }
+    if (innerH && opts.fitInner) {
+      // The page scrolls inside a container. Make the window as tall as that content so
+      // everything is laid out at once and can be captured like a normal page.
+      trace(slug, `inner scroller, ${innerH} css px`)
+      await scrollInnerOnce(page, opts)
+      innerH = (await findInnerScroller(page)) || innerH // lazy content may have grown it
+      const tall = Math.min(innerH, opts.maxPageHeight)
+      await page.setViewportSize({ width: opts.width, height: Math.round(tall) })
+      await page.waitForTimeout(800)
+      warnings.push(`page scrolls inside an inner container; used a ${Math.round(tall)} CSS px tall window (sections sized in vh may look taller than on a normal screen)`)
+    } else if (innerH) {
       warnings.push(`this page scrolls inside an inner container (about ${innerH} CSS px of content); the image only shows the first screen. Try a taller window, e.g. --viewport-height ${Math.min(innerH, 20000)}`)
     }
     trace(slug, 'waiting for images')

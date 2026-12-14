@@ -58,8 +58,11 @@ links `capture` into `~/.local/bin`. Run the same command again to update.
 
 ## Known limits
 
-- Sites that scroll inside an inner container (scroll-jacking, some app layouts) only show
-  the first screen. The tool warns about it; `--viewport-height <px>` can help.
+- Sites that scroll inside an inner container (common in brand guideline sites): the tool
+  detects it, makes the window as tall as the content (up to `--max-page-height`) and
+  captures normally. It prints a warning because sections sized in `vh` can look taller than
+  on a normal screen. Turn this off with `--no-fit-inner`. Scroll-jacked sites (e.g.
+  cash.app) can still look stretched.
 - Pages behind a login, cookie wall or bot protection are saved as the visitor sees them.
 - Infinite feeds are cut off at `--max-page-height` (default 80000 CSS px).
 
