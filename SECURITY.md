@@ -24,6 +24,10 @@ Avemo Dev is a client-side browser extension. It:
 
 - Reads the DOM of the page you're inspecting **only to draw overlays and the
   inspector readout** — page content is never transmitted anywhere.
+- Uses the `debugger` permission only while you press "Capture full page": it attaches
+  to the current tab for a few seconds to render the page to PNG, then detaches. Files
+  are saved with the `downloads` permission to your normal downloads folder. Nothing is
+  sent anywhere.
 - Stores overlay configuration and panel state locally in `chrome.storage.local`.
   Nothing leaves your device.
 - Bundles all code and assets (including the Inter font) locally — no

@@ -41,12 +41,12 @@ export default defineManifest({
     },
   ],
 
-  permissions: ['storage', 'activeTab', 'scripting'],
+  // `debugger` + `downloads` power the full-page screenshot: the debugger renders the
+  // whole page to PNG at full resolution (no scroll-and-stitch), downloads saves the files.
+  permissions: ['storage', 'activeTab', 'scripting', 'debugger', 'downloads'],
 
-  // captureVisibleTab (the full-page screenshot tool) checks specifically for the
-  // `<all_urls>` host permission (or activeTab granted via a gesture) — a
-  // http/https pattern pair does NOT satisfy it. The content script already runs
-  // on every http/https page, so this widens nothing the extension can't reach.
+  // Lets the worker inject the content script into tabs that were already open when the
+  // extension was installed or updated.
   host_permissions: ['<all_urls>'],
 
   commands: {

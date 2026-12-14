@@ -1,4 +1,5 @@
-import { MSG, type ToggleReason, type CaptureVisibleResponse } from '@/lib/messaging'
+import { MSG, type ToggleReason, type CapturePageMessage } from '@/lib/messaging'
+import { capturePage } from './capture'
 
 // The worker's only job: turn the keyboard command / toolbar-icon click into a
 // "toggle panel" message for the active tab's content script. The content script
@@ -31,25 +32,17 @@ async function toggleActiveTab(reason: ToggleReason): Promise<void> {
   }
 }
 
-// Full-page screenshot: the content script scrolls the page and asks us to grab
-// each visible viewport (captureVisibleTab is only reachable from the worker). We
-// capture the sender tab's window and hand back a PNG data URL. Chrome throttles
-// this to ~2 calls/sec — the content script paces itself to stay under quota.
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (msg?.type !== MSG.CAPTURE_VISIBLE) return
-  const windowId = sender.tab?.windowId
-  const grab =
-    windowId != null
-      ? chrome.tabs.captureVisibleTab(windowId, { format: 'png' })
-      : chrome.tabs.captureVisibleTab({ format: 'png' })
-  grab
-    .then((dataUrl) => sendResponse({ ok: true, dataUrl } satisfies CaptureVisibleResponse))
-    .catch((e: unknown) =>
-      sendResponse({
-        ok: false,
-        error: e instanceof Error ? e.message : String(e),
-      } satisfies CaptureVisibleResponse),
-    )
+// Full-page screenshot: the content script prepares the page (lazy images, fixed
+// headers) and sends us its size; we render it with the Chrome debugger and save the
+// PNG file(s). See ./capture.ts.
+chrome.runtime.onMessage.addListener((msg: CapturePageMessage, sender, sendResponse) => {
+  if (msg?.type !== MSG.CAPTURE_PAGE) return
+  const tabId = sender.tab?.id
+  if (tabId == null) {
+    sendResponse({ ok: false, error: 'No tab to capture.' })
+    return
+  }
+  void capturePage(tabId, msg).then(sendResponse)
   return true // keep the message channel open for the async response
 })
 
