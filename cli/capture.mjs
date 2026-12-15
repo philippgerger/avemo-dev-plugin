@@ -11,15 +11,21 @@ import { chromium } from 'playwright-core'
 import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
+import { chmod } from 'node:fs/promises'
 import { planTiles } from './lib/tiles.mjs'
+import { SESSION_DIR, sessionFile, hasSession, redirectedToLogin } from './lib/session.mjs'
+import { pickPages, sitemapUrls, cleanPageUrl } from './lib/discover.mjs'
 
-const VERSION = '0.1.0'
+const VERSION = '0.2.0'
 
 const HELP = `capture ${VERSION}: sharp full-page screenshots, any page length
 
 Usage
   capture <url...> [--out <dir>] [options]
   capture --urls-file sites.txt --out ~/Inspiration/batch
+
+  capture --login <url>          log in once in a window; the session is saved and reused
+  capture --list-pages <url>     list the pages of a site (menu links, sitemap) to capture
 
 Defaults: width 1440 CSS px, scale 2 (files are 2880 px wide), PNG, full page.
 
@@ -42,6 +48,15 @@ Options
       --urls-file <file>   Text file with one URL per line (# starts a comment)
   -c, --concurrency <n>    Sites captured in parallel (default 1)
       --channel <name>     Use an installed browser instead of Playwright's Chromium (e.g. chrome)
+      --login <url>        Open a browser window at <url>. Log in, then close the window.
+                           The login is saved per site and used automatically from then on.
+      --list-pages <url>   Print the same-origin pages found on <url> (menu first, plus
+                           sitemap.xml). Add --depth 2 to follow them one level further.
+      --depth <n>          How many link levels --list-pages follows (default 1)
+      --limit <n>          Most pages --list-pages returns (default 80)
+      --json               --list-pages prints JSON instead of text
+      --no-session         Ignore saved logins
+      --forget <host>      Delete the saved login of a site (e.g. app.example.com)
   -h, --help               Show this help
   -v, --version            Show version
 
@@ -80,6 +95,13 @@ const { values: a, positionals } = (() => {
         'keep-fixed': { type: 'boolean' },
         'no-fit-inner': { type: 'boolean' },
         'no-sheet': { type: 'boolean' },
+        login: { type: 'string' },
+        'list-pages': { type: 'string' },
+        depth: { type: 'string' },
+        limit: { type: 'string' },
+        json: { type: 'boolean' },
+        'no-session': { type: 'boolean' },
+        forget: { type: 'string' },
         'max-page-height': { type: 'string' },
         'urls-file': { type: 'string' },
         concurrency: { type: 'string', short: 'c' },
@@ -118,6 +140,7 @@ const opts = {
   maxPageHeight: Math.round(num(a['max-page-height'], 80000, 'max-page-height')),
   concurrency: Math.max(1, Math.round(num(a.concurrency, 1, 'concurrency'))),
   channel: a.channel,
+  useSession: !a['no-session'],
 }
 if (!Number.isFinite(opts.wait) || opts.wait < 0) fail('--wait must be 0 or more')
 if (opts.hideFixed && opts.keepFixed) fail('use either --hide-fixed or --keep-fixed, not both')
@@ -129,6 +152,154 @@ function normalizeUrl(raw) {
   const u = new URL(withProto)
   if (!/^https?:$/.test(u.protocol)) throw new Error(`not an http(s) URL: ${raw}`)
   return u.href
+}
+
+// ── Login, page list, forget ─────────────────────────────────────────────────
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const uaFor = (browser) =>
+  `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${browser.version()} Safari/537.36`
+const sessionOptionFor = (url) => {
+  if (!opts.useSession) return undefined
+  const host = new URL(url).hostname
+  return hasSession(host) ? sessionFile(host) : undefined
+}
+
+if (a.forget) {
+  const { rm } = await import('node:fs/promises')
+  await rm(sessionFile(a.forget), { force: true })
+  console.log(`forgot the saved login for ${a.forget}`)
+  process.exit(0)
+}
+
+// `capture --login <url>`: a visible browser window. The person logs in and closes the
+// window; cookies and local storage are saved every second, so nothing is lost on close.
+if (a.login) {
+  let url
+  try {
+    url = normalizeUrl(a.login)
+  } catch (e) {
+    fail(e.message)
+  }
+  const host = new URL(url).hostname
+  const file = sessionFile(host)
+  await mkdir(SESSION_DIR, { recursive: true, mode: 0o700 })
+  const headless = process.env.CAPTURE_LOGIN_HEADLESS === '1' // only for automated tests
+  const maxMs = Number(process.env.CAPTURE_LOGIN_MAX_MS || 20 * 60_000)
+  const br = await chromium.launch({ headless, channel: opts.channel })
+  const ctx = await br.newContext({
+    viewport: headless ? { width: 1280, height: 800 } : null,
+    locale: 'en-US',
+    storageState: hasSession(host) ? file : undefined,
+  })
+  let closed = false
+  br.on('disconnected', () => (closed = true))
+  const save = async () => {
+    try {
+      const state = await ctx.storageState({ indexedDB: true })
+      await writeFile(file, JSON.stringify(state), { mode: 0o600 })
+      await chmod(file, 0o600)
+      return state.cookies.length
+    } catch {
+      return -1 // the window is closing
+    }
+  }
+  const page = await ctx.newPage()
+  page.on('close', () => void save())
+  await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {})
+  console.log(`A browser window opened at ${url}`)
+  console.log('Log in there (also any 2FA code), then CLOSE the window. The login is saved when you close it.')
+  const t0 = Date.now()
+  let cookies = 0
+  while (!closed && Date.now() - t0 < maxMs) {
+    await sleep(1000)
+    const n = await save()
+    if (n >= 0) cookies = n
+  }
+  await br.close().catch(() => {})
+  console.log(cookies > 0 ? `Saved the login for ${host} (${cookies} cookies) -> ${file}` : `No cookies were saved for ${host}. Did the login finish?`)
+  process.exit(cookies > 0 ? 0 : 1)
+}
+
+// `capture --list-pages <url>`: which pages does this site have? Menu links first, then
+// other links, plus sitemap.xml. Prints one page per line (url, tab, label).
+if (a['list-pages']) {
+  let start
+  try {
+    start = normalizeUrl(a['list-pages'])
+  } catch (e) {
+    fail(e.message)
+  }
+  const origin = new URL(start).origin
+  const maxDepth = Math.max(1, Math.round(num(a.depth, 1, 'depth')))
+  const limit = Math.max(1, Math.round(num(a.limit, 80, 'limit')))
+  const br = await chromium.launch({ channel: opts.channel })
+  const ctx = await br.newContext({
+    viewport: { width: opts.width, height: opts.viewportHeight },
+    userAgent: uaFor(br),
+    locale: 'en-US',
+    storageState: sessionOptionFor(start),
+  })
+  const found = new Map() // url -> { url, label, nav, source }
+  const notes = []
+  try {
+    // sitemap.xml (public sites)
+    try {
+      const res = await ctx.request.get(`${origin}/sitemap.xml`, { timeout: 10_000 })
+      if (res.ok()) for (const u of sitemapUrls(await res.text(), origin)) if (!found.has(u)) found.set(u, { url: u, label: '', nav: false, source: 'sitemap' })
+    } catch {
+      /* no sitemap */
+    }
+    let level = [start]
+    const visited = new Set()
+    for (let depth = 1; depth <= maxDepth && level.length && found.size < limit; depth++) {
+      const next = []
+      for (const u of level) {
+        const key = cleanPageUrl(u, origin) ?? u
+        if (visited.has(key)) continue
+        visited.add(key)
+        const page = await ctx.newPage()
+        try {
+          await page.goto(u, { waitUntil: 'domcontentloaded', timeout: opts.timeout })
+          await page.waitForLoadState('load', { timeout: 15_000 }).catch(() => {})
+          await page.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => {})
+          await page.waitForTimeout(1200)
+          if (redirectedToLogin(u, page.url())) {
+            notes.push(`${u} sent us to a login page (${page.url()}). Run: capture --login ${start}`)
+            continue
+          }
+          const links = await page.evaluate(() =>
+            [...document.querySelectorAll('a[href]')].map((el) => ({
+              href: el.href,
+              text: (el.innerText || el.getAttribute('aria-label') || el.title || '').trim(),
+              nav: !!el.closest('nav, aside, header, [role=navigation], [role=menubar], [role=menu]'),
+            })),
+          )
+          for (const p of pickPages(links, origin)) {
+            if (found.size >= limit) break
+            if (!found.has(p.url)) {
+              found.set(p.url, { ...p, source: `links (level ${depth})` })
+              next.push(p.url)
+            } else if (!found.get(p.url).label && p.label) found.get(p.url).label = p.label
+          }
+        } catch (e) {
+          notes.push(`${u}: ${String(e.message ?? e).split('\n')[0]}`)
+        } finally {
+          await page.close().catch(() => {})
+        }
+      }
+      level = next
+    }
+  } finally {
+    await br.close().catch(() => {})
+  }
+  const startClean = cleanPageUrl(start, origin)
+  if (startClean && !found.has(startClean)) found.set(startClean, { url: startClean, label: 'start page', nav: true, source: 'start' })
+  const pages = [...found.values()].slice(0, limit)
+  for (const n of notes) console.error(`note: ${n}`)
+  if (a.json) console.log(JSON.stringify(pages, null, 2))
+  else for (const p of pages) console.log(`${p.url}\t${p.nav ? 'menu' : p.source}\t${p.label}`)
+  console.error(`${pages.length} page${pages.length === 1 ? '' : 's'} found on ${origin}`)
+  process.exit(pages.length ? 0 : 1)
 }
 
 let rawUrls = [...positionals]
@@ -335,6 +506,7 @@ async function captureSiteInner(browser, userAgent, { url, slug }) {
     colorScheme: 'light',
     userAgent,
     locale: 'en-US',
+    storageState: sessionOptionFor(url),
   })
   const warnings = []
   try {
@@ -342,6 +514,9 @@ async function captureSiteInner(browser, userAgent, { url, slug }) {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: opts.timeout })
     await page.waitForLoadState('load', { timeout: opts.timeout }).catch(() => warnings.push('page did not finish loading in time'))
     await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {})
+    if (redirectedToLogin(url, page.url())) {
+      warnings.push(`the site sent us to a login page (${new URL(page.url()).pathname}), so this image shows the login screen. Run: capture --login ${url}`)
+    }
     await page.addStyleTag({ content: FREEZE_CSS })
 
     trace(slug, 'scroll pass')
@@ -492,9 +667,11 @@ try {
   console.error('Fix: run "pnpm exec playwright-core install chromium" in the capture install folder (the installer does this).')
   process.exit(1)
 }
-const ver = browser.version()
-const userAgent = `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${ver} Safari/537.36`
+const userAgent = uaFor(browser)
 
+for (const h of new Set(jobs.map((j) => new URL(j.url).hostname))) {
+  if (opts.useSession && hasSession(h)) console.log(`using the saved login for ${h}`)
+}
 await mkdir(opts.out, { recursive: true })
 const results = new Array(jobs.length)
 let next = 0
