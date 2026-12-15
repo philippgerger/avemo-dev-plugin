@@ -28,11 +28,13 @@ async function shoot() {
     if (!res.ok) {
       capNote.value = { kind: 'error', text: res.error || 'Capture failed.' }
     } else {
+      const px = res.pixelWidth && res.pixelHeight ? ` (${res.pixelWidth}×${res.pixelHeight} px)` : ''
       capNote.value = {
         kind: 'done',
-        text: res.downscaled
-          ? 'Saved — page was scaled down to fit the max image size.'
-          : 'Saved to your downloads.',
+        text:
+          res.files && res.files > 1
+            ? `Saved ${res.files} numbered images to your downloads${px}. Nothing was scaled down.`
+            : `Saved to your downloads${px}.`,
       }
     }
   } catch (e) {
@@ -86,8 +88,9 @@ function flash(hex: string) {
       {{ capNote.text }}
     </p>
     <p v-else class="avemo-hint">
-      Scrolls the whole page, stitches every screen into one PNG, and downloads it.
-      Fixed headers are hidden after the first screen.
+      Saves the whole page as a sharp PNG (at least 2× resolution). Very long pages are
+      split into numbered images instead of being shrunk. Chrome shows a "debugging"
+      bar for a few seconds: that is expected.
     </p>
   </div>
 

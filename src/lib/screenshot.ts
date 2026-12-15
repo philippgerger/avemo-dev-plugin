@@ -1,216 +1,204 @@
-import { MSG, type CaptureVisibleResponse } from './messaging'
+import { MSG, type CapturePageMessage, type CapturePageResponse, type CaptureProgressMessage } from './messaging'
 import { HOST_ID, hideHost } from './host'
 
-// Full-page screenshot: scroll the page one viewport at a time, ask the worker to
-// grab each visible frame (captureVisibleTab), and stitch the tiles onto a single
-// canvas that we export as a PNG. This is the same scroll-and-stitch technique the
-// popular capture extensions use — MV3 gives content scripts no way to read pixels
-// below the fold directly.
+// Full-page screenshot. This file only PREPARES the page and asks the background worker
+// to render it: the worker uses the Chrome debugger (Page.captureScreenshot with
+// captureBeyondViewport) to cut the page into PNG tiles at full resolution and saves
+// them. There is no scroll-and-stitch and no giant canvas, so long pages stay sharp.
+// See src/background/capture.ts.
 
 export interface CaptureProgress {
-  /** tiles captured so far */
+  /** tiles saved so far */
   done: number
-  /** total tiles to capture */
+  /** total tiles to save */
   total: number
 }
 
 export interface CaptureResult {
   ok: boolean
   error?: string
-  /** true when the page was too tall for a full-res canvas and got scaled down */
-  downscaled?: boolean
+  /** number of PNG files saved (more than 1 when the page is very tall) */
+  files?: number
+  /** size of the whole page as saved, in device pixels */
+  pixelWidth?: number
+  pixelHeight?: number
 }
 
-// captureVisibleTab is throttled to ~2 calls/sec by Chrome; stay comfortably under.
-const CAPTURE_INTERVAL = 600
-// let lazy-loaded content paint after each scroll before we grab the frame.
-const SETTLE = 220
-// Chrome caps a canvas at 16384px per side (and area); scale down to fit if needed.
-const MAX_DIM = 16384
-const MAX_AREA = 16384 * 16384
-
-function raf(): Promise<void> {
-  return new Promise((r) => requestAnimationFrame(() => r()))
-}
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms))
 }
 
-async function grabTile(): Promise<string> {
-  const res = (await chrome.runtime.sendMessage({
-    type: MSG.CAPTURE_VISIBLE,
-  })) as CaptureVisibleResponse | undefined
-  if (!res?.ok || !res.dataUrl) throw new Error(res?.error || 'capture failed')
-  return res.dataUrl
-}
-
-function loadImage(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => resolve(img)
-    img.onerror = () => reject(new Error('tile decode failed'))
-    img.src = src
-  })
-}
-
-function stamp(): string {
-  const host = location.hostname || 'page'
-  const d = new Date()
-  const p = (n: number) => String(n).padStart(2, '0')
-  const date = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
-  const time = `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
-  return `${host}-fullpage-${date}-${time}.png`
-}
-
-function triggerDownload(blob: Blob): void {
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = stamp()
-  a.style.display = 'none'
-  document.body.appendChild(a)
-  a.click()
-  a.remove()
-  // Give the download a beat to start before releasing the blob.
-  setTimeout(() => URL.revokeObjectURL(url), 10_000)
-}
-
-/**
- * Capture the full scrollable page and download it as a single PNG.
- * Calls `onProgress` after each tile so the UI can show a counter.
- */
-export async function captureFullPage(
-  onProgress?: (p: CaptureProgress) => void,
-): Promise<CaptureResult> {
+function pageHeight(): number {
   const docEl = document.documentElement
   const body = document.body
-
-  // Remember what we mutate so we can put it all back, even on failure.
-  const startX = window.scrollX
-  const startY = window.scrollY
-  const prevScrollBehavior = docEl.style.scrollBehavior
-
-  // Page + viewport metrics in CSS pixels. clientWidth excludes the scrollbar so
-  // it doesn't get stitched into every tile.
-  const contentW = docEl.clientWidth
-  const viewH = window.innerHeight
-  const fullH = Math.max(
+  return Math.max(
     docEl.scrollHeight,
     docEl.offsetHeight,
     docEl.clientHeight,
     body?.scrollHeight ?? 0,
     body?.offsetHeight ?? 0,
   )
-  const dpr = window.devicePixelRatio || 1
+}
 
-  if (contentW < 1 || viewH < 1 || fullH < 1) {
-    return { ok: false, error: 'Could not measure the page.' }
+function baseName(): string {
+  const host = (location.hostname || 'page').replace(/^www\./, '')
+  const d = new Date()
+  const p = (n: number) => String(n).padStart(2, '0')
+  const date = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
+  const time = `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
+  return `${host}-fullpage-${date}-${time}`
+}
+
+// Scroll the whole page in steps so lazy images and scroll-triggered content load.
+async function scrollThrough(): Promise<void> {
+  for (const img of document.querySelectorAll<HTMLImageElement>('img[loading="lazy"]')) {
+    img.loading = 'eager'
   }
+  const step = Math.max(200, Math.round(window.innerHeight * 0.75))
+  const started = Date.now()
+  // Cap the walk so an endless feed cannot keep us here forever.
+  for (let y = 0; y < Math.min(pageHeight(), 60_000) && Date.now() - started < 60_000; y += step) {
+    window.scrollTo(0, y)
+    await sleep(140)
+  }
+  window.scrollTo(0, pageHeight())
+  await sleep(400)
+}
 
-  // Pick a scale that keeps the canvas within Chrome's limits, capping at dpr.
-  let scale = Math.min(
-    dpr,
-    MAX_DIM / contentW,
-    MAX_DIM / fullH,
-    Math.sqrt(MAX_AREA / (contentW * fullH)),
+// Some sites keep the document one screen tall and scroll an inner container instead.
+// A normal full-page capture would only see one screen, so find that container.
+function findInnerScroller(): HTMLElement | null {
+  const docH = pageHeight()
+  let best: HTMLElement | null = null
+  for (const el of Array.from(document.body?.querySelectorAll<HTMLElement>('*') ?? [])) {
+    if (el.id === HOST_ID) continue
+    const cs = getComputedStyle(el)
+    if (cs.overflowY !== 'auto' && cs.overflowY !== 'scroll') continue
+    if (el.clientHeight < window.innerHeight * 0.8 || el.clientWidth < window.innerWidth * 0.8) continue
+    if (el.scrollHeight > el.clientHeight + 50 && (!best || el.scrollHeight > best.scrollHeight)) best = el
+  }
+  return best && docH < best.scrollHeight - 50 ? best : null
+}
+
+async function scrollInner(el: HTMLElement): Promise<void> {
+  const step = Math.max(200, Math.round(window.innerHeight * 0.75))
+  const started = Date.now()
+  for (let y = 0; y < Math.min(el.scrollHeight, 60_000) && Date.now() - started < 60_000; y += step) {
+    el.scrollTop = y
+    await sleep(140)
+  }
+  el.scrollTop = el.scrollHeight
+  await sleep(300)
+  el.scrollTop = 0
+  await sleep(200)
+}
+
+// Wait for images (capped) and fonts so the shot is the finished page.
+async function waitForAssets(): Promise<void> {
+  const cap = <T>(p: Promise<T>, ms: number) => Promise.race([p, sleep(ms)])
+  const pending = Array.from(document.images)
+    .filter((i) => !i.complete)
+    .map(
+      (i) =>
+        new Promise<void>((r) => {
+          i.addEventListener('load', () => r(), { once: true })
+          i.addEventListener('error', () => r(), { once: true })
+        }),
+    )
+  await cap(Promise.all(pending), 10_000)
+  await cap(
+    Promise.all(Array.from(document.images).map((i) => (i.decode ? i.decode().catch(() => {}) : null))),
+    5_000,
   )
-  scale = Math.max(0.1, scale)
-  const downscaled = scale < dpr - 0.001
+  if (document.fonts?.ready) await cap(document.fonts.ready, 5_000)
+}
 
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(contentW * scale)
-  canvas.height = Math.round(fullH * scale)
-  const ctx = canvas.getContext('2d')
-  if (!ctx) return { ok: false, error: 'Canvas is unavailable.' }
-
-  // Scroll offsets: top of each viewport, last one clamped to the page bottom so
-  // the final tile overlaps (and correctly overwrites) the previous one.
-  const maxY = Math.max(0, fullH - viewH)
-  const offsets: number[] = []
-  for (let y = 0; y < fullH; y += viewH) offsets.push(Math.min(y, maxY))
-  const tiles = [...new Set(offsets)]
-  const total = tiles.length
-
-  // Elements pinned with position:fixed repeat in every tile — hide them once we've
-  // scrolled past the first screen. We re-scan on every tile (not just once) so a
-  // nav/cookie-bar that only mounts after scrolling still gets caught instead of
-  // being stamped down the rest of the image. Sticky elements are left alone
-  // (hiding them can drop content). Our own host is skipped — it's hidden
-  // separately per grab.
-  const hiddenFixed: { el: HTMLElement; vis: string }[] = []
-  const seenFixed = new Set<HTMLElement>()
-  const hideFixedNow = (): void => {
-    if (!body) return
-    for (const el of Array.from(body.querySelectorAll<HTMLElement>('*'))) {
-      if (seenFixed.has(el)) continue
-      if (el.id === HOST_ID || el.closest(`#${HOST_ID}`)) continue
-      if (getComputedStyle(el).position === 'fixed') {
-        hiddenFixed.push({ el, vis: el.style.visibility })
-        seenFixed.add(el)
-        el.style.visibility = 'hidden'
-      }
+// At scroll 0 a fixed top header is drawn once at the top of the page image, which is
+// the right place. Anything else that is fixed (cookie bars, chat bubbles, back-to-top
+// buttons, full-screen overlays) would float in the middle of the first screen, so hide
+// it. Our own host is left alone (it is hidden separately). Returns an undo function.
+function hideFloatingFixed(): () => void {
+  const hidden: { el: HTMLElement; vis: string; prio: string }[] = []
+  const vh = window.innerHeight
+  const vw = window.innerWidth
+  for (const el of Array.from(document.body?.querySelectorAll<HTMLElement>('*') ?? [])) {
+    if (el.id === HOST_ID || el.closest(`#${HOST_ID}`)) continue
+    if (getComputedStyle(el).position !== 'fixed') continue
+    const r = el.getBoundingClientRect()
+    const isTopBar = r.top <= 8 && r.height <= vh * 0.4 && r.width >= vw * 0.5
+    if (isTopBar) continue
+    hidden.push({
+      el,
+      vis: el.style.getPropertyValue('visibility'),
+      prio: el.style.getPropertyPriority('visibility'),
+    })
+    el.style.setProperty('visibility', 'hidden', 'important')
+  }
+  return () => {
+    for (const h of hidden) {
+      if (h.vis) h.el.style.setProperty('visibility', h.vis, h.prio)
+      else h.el.style.removeProperty('visibility')
     }
   }
+}
 
-  docEl.style.scrollBehavior = 'auto'
-  let lastCapture = 0
+/**
+ * Capture the full page and save it as PNG file(s) in the downloads folder.
+ * Calls `onProgress` after each tile so the UI can show a counter.
+ */
+export async function captureFullPage(
+  onProgress?: (p: CaptureProgress) => void,
+): Promise<CaptureResult> {
+  const docEl = document.documentElement
+  const startX = window.scrollX
+  const startY = window.scrollY
+  const prevScrollBehavior = docEl.style.scrollBehavior
+  const width = docEl.clientWidth // excludes the scrollbar
+
+  let restoreFixed: (() => void) | null = null
+  let releaseHost: (() => void) | null = null
+  const onMessage = (msg: unknown): void => {
+    const m = msg as Partial<CaptureProgressMessage> | undefined
+    if (m?.type === MSG.CAPTURE_PROGRESS && m.done != null && m.total != null) {
+      onProgress?.({ done: m.done, total: m.total })
+    }
+  }
 
   try {
-    for (let i = 0; i < total; i++) {
-      window.scrollTo(0, tiles[i])
-      await raf()
-      await sleep(SETTLE)
+    docEl.style.scrollBehavior = 'auto'
+    await scrollThrough()
+    const inner = findInnerScroller()
+    if (inner) await scrollInner(inner)
+    await waitForAssets()
+    window.scrollTo(0, 0)
+    await sleep(400)
 
-      // Once we've scrolled past the first screen, hide fixed elements so a sticky
-      // header/nav isn't stamped down the whole image. Re-scan each tile to catch
-      // ones that mount lazily during scroll.
-      if (i >= 1) hideFixedNow()
+    restoreFixed = hideFloatingFixed()
+    // Our own panel and overlays must not be in the picture.
+    releaseHost = hideHost()
+    await sleep(300)
 
-      // Respect the captureVisibleTab quota.
-      const wait = CAPTURE_INTERVAL - (performance.now() - lastCapture)
-      if (wait > 0) await sleep(wait)
+    const height = pageHeight()
+    if (width < 1 || height < 1) return { ok: false, error: 'Could not measure the page.' }
 
-      // Hide our own overlay/panel only for the pixel grab, then restore it so the
-      // progress counter stays visible between tiles.
-      const releaseHost = hideHost()
-      await raf()
-      await raf()
-      let dataUrl: string
-      try {
-        dataUrl = await grabTile()
-      } finally {
-        releaseHost()
-      }
-      lastCapture = performance.now()
-
-      const img = await loadImage(dataUrl)
-      // The browser may clamp our requested scroll (short pages, scroll anchoring)
-      // — draw at the position the page actually landed on.
-      const realY = window.scrollY
-      ctx.drawImage(
-        img,
-        0,
-        0,
-        Math.round(contentW * dpr),
-        Math.round(viewH * dpr),
-        0,
-        Math.round(realY * scale),
-        Math.round(contentW * scale),
-        Math.round(viewH * scale),
-      )
-
-      onProgress?.({ done: i + 1, total })
+    chrome.runtime.onMessage.addListener(onMessage)
+    const msg: CapturePageMessage = {
+      type: MSG.CAPTURE_PAGE,
+      width,
+      height,
+      baseName: baseName(),
+      ...(inner ? { fitHeight: Math.min(inner.scrollHeight, 60_000), viewWidth: window.innerWidth } : {}),
     }
+    const res = (await chrome.runtime.sendMessage(msg)) as CapturePageResponse | undefined
+    if (!res?.ok) return { ok: false, error: res?.error || 'Capture failed.' }
+    return { ok: true, files: res.files, pixelWidth: res.pixelWidth, pixelHeight: res.pixelHeight }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) }
   } finally {
-    for (const f of hiddenFixed) f.el.style.visibility = f.vis
+    chrome.runtime.onMessage.removeListener(onMessage)
+    releaseHost?.()
+    restoreFixed?.()
     docEl.style.scrollBehavior = prevScrollBehavior
     window.scrollTo(startX, startY)
   }
-
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'))
-  if (!blob) return { ok: false, error: 'PNG encoding failed.' }
-  triggerDownload(blob)
-  return { ok: true, downscaled }
 }

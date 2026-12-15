@@ -19,7 +19,19 @@ Avemo Dev drops a set of design-precision overlays on top of any web page — co
 - **Floating panel** — draggable, minimizable, avemo-token-styled control panel; no browser popup.
 - **Per-site persistence** — overlay config and panel state are remembered per host and auto-restored on your next visit.
 - **Presets** — one-click built-in presets, plus your own saved custom presets.
+- **Sharp full-page screenshot** — saves the whole page as a PNG at 2x resolution, however long it is. Pages too tall for one image become numbered tiles; nothing is shrunk. (Chrome shows a "debugging" bar for a few seconds while it runs.)
 - **Shadow DOM isolation** — the panel and overlays are fully isolated from the host page's styles.
+
+## `capture` command line tool
+
+The same sharp full-page capture, as a command for the terminal (and for AI agents):
+
+```bash
+./cli/install.sh                                   # once: puts `capture` on your PATH
+capture https://example.com --out ~/Inspiration    # 1440 px wide, 2x, PNG, full page
+```
+
+Defaults and options are in [cli/README.md](./cli/README.md).
 
 ## Install for development
 
@@ -110,8 +122,9 @@ Built as a Manifest V3 extension: a content script injects the panel and overlay
 ## Project structure
 
 ```
+cli/                  # `capture` command line tool (Node + Playwright)
 src/
-├─ background/        # MV3 service worker (toggles the panel)
+├─ background/        # MV3 service worker (toggles the panel, full-page capture)
 ├─ content/           # content script + Shadow-DOM host
 │  └─ overlays/       # grid, baseline, row, outlines, inspector, tools renderers
 ├─ ui/                # Vue panel (sections + components)

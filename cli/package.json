@@ -1,0 +1,16 @@
+{
+  "name": "avemo-capture",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Sharp full-page website screenshots at any page length (numbered tiles, never downscaled).",
+  "license": "MIT",
+  "bin": { "capture": "./capture.mjs" },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "playwright-core": "^1.61.1"
+  }
+}

@@ -6,7 +6,24 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+- **Full-page screenshot stays sharp on long pages.** It used to glue every screen onto
+  one canvas capped at 16384 px, so a long page was shrunk (a 15000 px tall page at 2x
+  came out at about 1.09x, roughly half the pixels). It now asks Chrome's debugger to
+  render the page directly at 2 pixels per CSS pixel, and saves pages that are too tall
+  for one image as numbered PNG tiles. Nothing is scaled down.
+
 ### Added
+- The full-page screenshot (extension and `capture`) now handles pages that scroll inside a
+  container instead of the document: it makes the window as tall as the content for the
+  capture, so the whole page is saved, not one screen.
+- `capture` writes `contact-sheet.png` (one small preview per site), merges `index.json`
+  across runs, retries a failed site once, and warns when a page is only one screen tall.
+- `capture`, a command line tool for the same job (`cli/`): sharp full-page screenshots
+  of any website, batch mode, numbered tiles for very tall pages, and a `capture.json`
+  next to each shot. See [cli/README.md](./cli/README.md).
+- New extension permissions `debugger` and `downloads` (for the screenshot above).
+  Chrome shows its "debugging" bar while a capture runs.
 - Public repository: MIT license, contribution guide, issue/PR templates, and a
   continuous-integration workflow (type-check, unit tests, build).
 
