@@ -17,6 +17,8 @@ export const test = base.extend<{
     const context = await chromium.launchPersistentContext('', {
       headless: false,
       args: [
+        // CI has no display: use Chromium's new headless mode, which still runs extensions.
+        ...(process.env.CI ? ['--headless=new'] : []),
         `--disable-extensions-except=${pathToExtension}`,
         `--load-extension=${pathToExtension}`,
       ],
