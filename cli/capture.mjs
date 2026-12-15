@@ -12,14 +12,16 @@ import { mkdir, writeFile, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
 import { planTiles } from './lib/tiles.mjs'
+import { runLogin, sessionFileFor, findSession, readSessionInfo } from './lib/session.mjs'
 
-const VERSION = '0.1.0'
+const VERSION = '0.2.0'
 
 const HELP = `capture ${VERSION}: sharp full-page screenshots, any page length
 
 Usage
   capture <url...> [--out <dir>] [options]
   capture --urls-file sites.txt --out ~/Inspiration/batch
+  capture --login <url>            log in once by hand; later captures of that site reuse it
 
 Defaults: width 1440 CSS px, scale 2 (files are 2880 px wide), PNG, full page.
 
@@ -42,6 +44,10 @@ Options
       --urls-file <file>   Text file with one URL per line (# starts a comment)
   -c, --concurrency <n>    Sites captured in parallel (default 1)
       --channel <name>     Use an installed browser instead of Playwright's Chromium (e.g. chrome)
+      --login <url>        Open a browser window at <url>. Log in yourself, then close the window
+                           (or press Enter). The login is saved and used automatically for later
+                           captures of that site (the same host, and its parent domain).
+      --no-session         Capture as a visitor: do not use a saved login
   -h, --help               Show this help
   -v, --version            Show version
 
@@ -84,6 +90,8 @@ const { values: a, positionals } = (() => {
         'urls-file': { type: 'string' },
         concurrency: { type: 'string', short: 'c' },
         channel: { type: 'string' },
+        login: { type: 'string' },
+        'no-session': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
       },
@@ -118,9 +126,29 @@ const opts = {
   maxPageHeight: Math.round(num(a['max-page-height'], 80000, 'max-page-height')),
   concurrency: Math.max(1, Math.round(num(a.concurrency, 1, 'concurrency'))),
   channel: a.channel,
+  useSession: !a['no-session'],
 }
 if (!Number.isFinite(opts.wait) || opts.wait < 0) fail('--wait must be 0 or more')
 if (opts.hideFixed && opts.keepFixed) fail('use either --hide-fixed or --keep-fixed, not both')
+
+// ── Login: save a session by hand, then exit ─────────────────────────────────
+if (a.login !== undefined) {
+  let loginUrl
+  try {
+    loginUrl = normalizeUrl(a.login)
+  } catch (e) {
+    fail(e.message)
+  }
+  const file = sessionFileFor(loginUrl)
+  const r = await runLogin({ url: loginUrl, file, channel: opts.channel })
+  if (!r.saved) {
+    console.log('Nothing was saved (no cookies yet). Run it again and log in before closing the window.')
+    process.exit(1)
+  }
+  console.log(`Login saved (${r.cookies} cookies) for ${new URL(loginUrl).hostname}: ${file}`)
+  console.log('capture now uses it automatically for this site. Use --no-session to capture as a visitor.')
+  process.exit(0)
+}
 
 // ── URLs ─────────────────────────────────────────────────────────────────────
 function normalizeUrl(raw) {
@@ -328,7 +356,9 @@ async function captureSite(browser, userAgent, job) {
 async function captureSiteInner(browser, userAgent, { url, slug }) {
   const dir = path.join(opts.out, slug)
   await mkdir(dir, { recursive: true })
+  const sessionFile = opts.useSession ? await findSession(url) : null
   const context = await browser.newContext({
+    ...(sessionFile ? { storageState: sessionFile } : {}),
     viewport: { width: opts.width, height: opts.viewportHeight },
     deviceScaleFactor: opts.scale,
     reducedMotion: 'reduce',
@@ -404,6 +434,9 @@ async function captureSiteInner(browser, userAgent, { url, slug }) {
     }
     const title = await page.title()
     const finalUrl = page.url()
+    if (sessionFile && /\/(log-?in|sign-?in|signin|auth|sso)(\/|$|\?)/i.test(new URL(finalUrl).pathname + new URL(finalUrl).search)) {
+      warnings.push(`this looks like a login page: the saved login may have expired. Run: capture --login ${url}`)
+    }
 
     const tiles = planTiles(pageH, opts.scale, opts.maxHeight)
     const single = tiles.length === 1
@@ -441,6 +474,7 @@ async function captureSiteInner(browser, userAgent, { url, slug }) {
       singleImage: single,
       maxImageHeight: opts.maxHeight,
       fixedElementsHidden: hiddenFixed,
+      usedSavedLogin: !!sessionFile,
       warnings,
       tiles: written,
       tool: `capture ${VERSION}`,
@@ -511,7 +545,7 @@ async function worker() {
         results[i] = r
         const secs = ((Date.now() - t0) / 1000).toFixed(0)
         const shape = r.singleImage ? '1 image' : `${r.tiles.length} tiles`
-        console.log(`ok   ${job.slug}  ${r.pixelWidth}x${r.pagePixelHeight}  ${shape}  ${secs}s${attempt > 1 ? '  (second try)' : ''}`)
+        console.log(`ok   ${job.slug}  ${r.pixelWidth}x${r.pagePixelHeight}  ${shape}  ${secs}s${r.usedSavedLogin ? '  (saved login)' : ''}${attempt > 1 ? '  (second try)' : ''}`)
         for (const w of r.warnings) console.log(`     warning: ${w}`)
         lastErr = null
         break

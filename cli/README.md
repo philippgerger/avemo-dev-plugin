@@ -23,6 +23,27 @@ Run `capture --help` for all flags (hide a cookie banner with `--hide ".cookie-b
 keep or hide fixed headers with `--keep-fixed` / `--hide-fixed`, run sites in parallel
 with `-c 3`).
 
+## Pages behind a login
+
+`capture` cannot type passwords. You log in once by hand, and it remembers:
+
+```bash
+capture --login https://app.example.com/     # a browser window opens: log in, then close it
+capture https://app.example.com/inbox ...    # now captured as you see it, logged in
+capture <url> --no-session                   # capture as a visitor instead
+```
+
+- One saved login per site (host). A login on `example.com` also covers `app.example.com`.
+- Real Chrome is used for the login window when it is installed (Google and other sign-ins
+  often refuse Playwright's own browser). Wait a second after the app has loaded, then close
+  the window (or press Enter in the terminal).
+- Saved to `~/.local/share/avemo-capture/sessions/<host>.json` (override with `CAPTURE_SESSIONS`).
+  These files hold your session cookies: they are private (mode 600), never put them in a repo.
+  Delete the file to log out.
+- If the login expired, the capture prints a warning ("looks like a login page"). Run
+  `capture --login <url>` again.
+- Captures only read pages. Do not point it at pages whose address changes data.
+
 ## What you get
 
 ```
@@ -64,7 +85,7 @@ links `capture` into `~/.local/bin`. Run the same command again to update.
   captures normally. It prints a warning because sections sized in `vh` can look taller than
   on a normal screen. Turn this off with `--no-fit-inner`. Scroll-jacked sites (e.g.
   cash.app) can still look stretched.
-- Pages behind a login, cookie wall or bot protection are saved as the visitor sees them.
+- Pages behind a cookie wall or bot protection are saved as the visitor sees them. Pages behind a login need `capture --login <url>` first (see above).
 - Infinite feeds are cut off at `--max-page-height` (default 80000 CSS px).
 
 ## Tests
