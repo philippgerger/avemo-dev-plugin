@@ -6,6 +6,11 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- `capture --login <url>` saves a login once (you log in in a window) and reuses it for later
+  captures of that site; `capture --list-pages <url>` lists a site's pages from its menu and
+  sitemap; `capture --forget <host>` deletes a saved login.
+
 ### Fixed
 - **Full-page screenshot stays sharp on long pages.** It used to glue every screen onto
   one canvas capped at 16384 px, so a long page was shrunk (a 15000 px tall page at 2x

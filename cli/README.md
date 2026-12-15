@@ -10,6 +10,23 @@ capture a.com b.com c.com --out ~/Inspiration/batch          # many sites, one f
 capture --urls-file sites.txt --out ~/Inspiration/batch      # sites from a text file
 ```
 
+## Sites behind a login, and finding all pages
+
+```bash
+capture --login https://app.example.com           # a window opens: log in, then close it
+capture --list-pages https://app.example.com --depth 2   # which pages does the site have?
+capture --urls-file pages.txt --out ~/Inspiration/app     # then capture them all
+```
+
+- `--login` saves cookies and local storage for that site in
+  `~/.config/avemo-capture/sessions/<host>.json` (owner-only, never inside a project). Every later
+  capture of that host uses it automatically; the run says "using the saved login". Remove it with
+  `capture --forget <host>`. Treat the file like a password.
+- If a page sends the tool to a sign-in screen, the result carries a warning telling you to run `--login`.
+- `--list-pages` prints menu links first, then other links and `sitemap.xml`, one page per line
+  (`--json` for JSON). Links that sign out, delete or are files are left out. Pages are only
+  opened, never clicked through.
+
 ## Defaults
 
 | Setting | Default | Flag |
