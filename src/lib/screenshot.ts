@@ -46,7 +46,9 @@ function baseName(): string {
   const p = (n: number) => String(n).padStart(2, '0')
   const date = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}`
   const time = `${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`
-  return `${host}-fullpage-${date}-${time}`
+  // The page path in the name tells captures of different pages of one site apart.
+  const path = location.pathname.replace(/^\/+|\/+$/g, '').replace(/[^a-zA-Z0-9]+/g, '-').slice(0, 50)
+  return `${host}${path ? '-' + path : ''}-fullpage-${date}-${time}`
 }
 
 // Scroll the whole page in steps so lazy images and scroll-triggered content load.

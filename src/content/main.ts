@@ -3,6 +3,7 @@ import { createApp, type App } from 'vue'
 import Panel from '@/ui/Panel.vue'
 import { createAvemoRoot } from './overlay-root'
 import { createOverlayManager } from './overlay-manager'
+import { installAutomation } from './automation'
 import { useSettingsStore } from '@/stores/settings'
 import { currentHost } from '@/lib/storage'
 import { MSG, type RuntimeMessage } from '@/lib/messaging'
@@ -13,6 +14,9 @@ const BOOT_FLAG = '__avemoDevBooted'
 async function boot(): Promise<void> {
   if ((window as unknown as Record<string, unknown>)[BOOT_FLAG]) return
   ;(window as unknown as Record<string, unknown>)[BOOT_FLAG] = true
+
+  // Lets scripts and agents start a capture without opening the panel (see automation.ts).
+  installAutomation(document)
 
   // Standalone Pinia (no root app yet) so the overlay manager reacts to the
   // store even before the panel UI is mounted.

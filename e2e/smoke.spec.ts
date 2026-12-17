@@ -135,3 +135,29 @@ test('full-page capture handles a page that scrolls inside a container', async (
   for (const f of mine) totalH += fs.readFileSync(f).readUInt32BE(20)
   expect(totalH).toBe(innerH * 2) // the whole 10000 px of content, not one 900 px screen
 })
+
+// An agent or script cannot open the panel (Chrome needs a real click), so a capture can
+// also be started by a DOM event, with the result in an attribute on <html>.
+test('a capture can be started by a page event, without opening the panel', async ({
+  page,
+  serviceWorker,
+}) => {
+  test.setTimeout(120_000)
+  await page.goto(`http://localhost:${process.env.E2E_PORT ?? 5188}/tall.html`)
+  await expect(page.locator('#avemo-dev-root')).toBeAttached()
+  await expect(page.locator('.avemo-panel')).toHaveCount(0) // panel never opened
+  const before = await serviceWorker.evaluate(async () => (await chrome.downloads.search({})).length)
+
+  await page.evaluate(() => document.dispatchEvent(new CustomEvent('avemo-capture')))
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-avemo-capture')), { timeout: 90_000 })
+    .toMatch(/^done:/)
+
+  const status = await page.evaluate(() => document.documentElement.getAttribute('data-avemo-capture'))
+  const [, files, size] = status!.split(':')
+  expect(Number(files)).toBeGreaterThanOrEqual(2)
+  const cssW = await page.evaluate(() => document.documentElement.clientWidth)
+  expect(size.startsWith(`${cssW * 2}x`)).toBe(true)
+  const after = await serviceWorker.evaluate(async () => (await chrome.downloads.search({})).length)
+  expect(after - before).toBe(Number(files))
+})
