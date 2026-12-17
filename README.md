@@ -22,6 +22,16 @@ Avemo Dev drops a set of design-precision overlays on top of any web page — co
 - **Sharp full-page screenshot** — saves the whole page as a PNG at 2x resolution, however long it is. Pages too tall for one image become numbered tiles; nothing is shrunk. (Chrome shows a "debugging" bar for a few seconds while it runs.)
 - **Shadow DOM isolation** — the panel and overlays are fully isolated from the host page's styles.
 
+### Start a capture from a script or an AI agent
+
+Chrome only opens extension UI from a real click, so an agent cannot press "Capture full page".
+Run this in the page instead and read the result:
+
+```js
+document.dispatchEvent(new CustomEvent('avemo-capture'))
+document.documentElement.getAttribute('data-avemo-capture') // running | done:<files>:<w>x<h> | error:<message>
+```
+
 ## `capture` command line tool
 
 The same sharp full-page capture, as a command for the terminal (and for AI agents):

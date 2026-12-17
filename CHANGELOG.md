@@ -6,6 +6,13 @@ to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+- A full-page capture can be started without opening the panel: dispatch
+  `document.dispatchEvent(new CustomEvent('avemo-capture'))` on the page and read the result
+  from `document.documentElement.getAttribute('data-avemo-capture')`
+  (`running`, `done:<files>:<w>x<h>` or `error:<message>`). Made for AI agents and scripts,
+  which cannot click the toolbar icon. Files are now named with the page path too.
+
 ### Fixed
 - **Full-page screenshot stays sharp on long pages.** It used to glue every screen onto
   one canvas capped at 16384 px, so a long page was shrunk (a 15000 px tall page at 2x

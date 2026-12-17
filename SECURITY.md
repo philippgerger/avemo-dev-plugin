@@ -28,6 +28,9 @@ Avemo Dev is a client-side browser extension. It:
   to the current tab for a few seconds to render the page to PNG, then detaches. Files
   are saved with the `downloads` permission to your normal downloads folder. Nothing is
   sent anywhere.
+- Lets a page start a capture of ITSELF through a DOM event (`avemo-capture`). That only saves
+  a PNG of the page you are on into your Downloads folder, at most once every few seconds,
+  and sends nothing anywhere.
 - Stores overlay configuration and panel state locally in `chrome.storage.local`.
   Nothing leaves your device.
 - Bundles all code and assets (including the Inter font) locally — no
